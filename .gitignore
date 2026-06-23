@@ -1,0 +1,34 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.DS_Store
+build/
+dist/
+logs/
+*.egg-info/
+
+# Model weights and training artifacts
+*.pth
+*.pt
+*.onnx
+*.ckpt
+/models/
+/runs/
+
+# Local datasets and scratch images (not part of the app source)
+/data/
+/datasets/
+_tmp_*
+bus.jpg
+
+# Local runtime config
+thresholds.json
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
