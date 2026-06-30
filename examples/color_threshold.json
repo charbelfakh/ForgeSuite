@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\color.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "color",
+      "type": "ColorThresholdNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "h_low": 0,
+        "s_low": 120,
+        "v_low": 80,
+        "h_high": 12,
+        "s_high": 255,
+        "v_high": 255
+      }
+    },
+    {
+      "id": "display",
+      "type": "DisplayOutputNode",
+      "x": 600.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "color",
+      "to_port": "image"
+    },
+    {
+      "from_node": "color",
+      "from_port": "image",
+      "to_node": "display",
+      "to_port": "value"
+    }
+  ]
+}

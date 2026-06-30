@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\blobs.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "blob",
+      "type": "BlobDetectNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "threshold_mode": "binary",
+        "threshold_value": 127.0,
+        "connectivity": 8,
+        "min_area": 1,
+        "max_area": 10000000
+      }
+    },
+    {
+      "id": "count",
+      "type": "CountVerdictNode",
+      "x": 600.0,
+      "y": 160.0,
+      "config": {
+        "expected": 4,
+        "mode": "min",
+        "max_expected": 4
+      }
+    },
+    {
+      "id": "display",
+      "type": "DisplayOutputNode",
+      "x": 600.0,
+      "y": 40.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "blob",
+      "to_port": "image"
+    },
+    {
+      "from_node": "blob",
+      "from_port": "blob_list",
+      "to_node": "display",
+      "to_port": "value"
+    },
+    {
+      "from_node": "blob",
+      "from_port": "count",
+      "to_node": "count",
+      "to_port": "count"
+    }
+  ]
+}

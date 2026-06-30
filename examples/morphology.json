@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\specks.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "morph",
+      "type": "MorphologyNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "op": "open",
+        "ksize": 5,
+        "iterations": 1
+      }
+    },
+    {
+      "id": "display",
+      "type": "DisplayOutputNode",
+      "x": 600.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "morph",
+      "to_port": "image"
+    },
+    {
+      "from_node": "morph",
+      "from_port": "image",
+      "to_node": "display",
+      "to_port": "value"
+    }
+  ]
+}

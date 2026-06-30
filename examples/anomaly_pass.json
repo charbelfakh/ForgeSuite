@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\data\\mvtec_ad\\bottle\\test\\good\\000.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "anomaly",
+      "type": "ToolInferenceNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "tool": "AnomalyDetection",
+        "preset": "AD_Patchwork_Bottle|bad40760-de3b-405d-b75d-9661c7e4732e"
+      }
+    },
+    {
+      "id": "limit",
+      "type": "ConstantThresholdNode",
+      "x": 320.0,
+      "y": 280.0,
+      "config": {
+        "threshold": 0.5232813501358032
+      }
+    },
+    {
+      "id": "verdict",
+      "type": "ThresholdVerdictNode",
+      "x": 600.0,
+      "y": 160.0,
+      "config": {
+        "threshold": 0.5232813501358032
+      }
+    },
+    {
+      "id": "heatmap",
+      "type": "HeatmapOutputNode",
+      "x": 600.0,
+      "y": 40.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "anomaly",
+      "to_port": "image"
+    },
+    {
+      "from_node": "anomaly",
+      "from_port": "score",
+      "to_node": "verdict",
+      "to_port": "score"
+    },
+    {
+      "from_node": "limit",
+      "from_port": "threshold",
+      "to_node": "verdict",
+      "to_port": "threshold"
+    },
+    {
+      "from_node": "anomaly",
+      "from_port": "heatmap",
+      "to_node": "heatmap",
+      "to_port": "heatmap"
+    }
+  ]
+}

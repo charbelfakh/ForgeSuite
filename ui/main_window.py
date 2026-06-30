@@ -2,23 +2,15 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-from PySide6.QtGui import QIcon, QShowEvent
+from PySide6.QtGui import QCloseEvent, QShowEvent
 from PySide6.QtWidgets import QMainWindow, QTabWidget
 
-from app_settings import AppSettings
-from logging_setup import app_base_dir
+from ui.app_settings import AppSettings
+from ui.assets import app_window_icon
+from ui.help_tab import HelpTab
 from ui.models_tab import ModelsTab
 from ui.pipeline.pipeline_window import PipelineWindow
 from ui.viewmodels.main_window_vm import MainWindowViewModel
-
-
-def asset_path(name: str) -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys._MEIPASS) / "assets" / name
-    return app_base_dir() / "assets" / name
 
 
 class MainWindow(QMainWindow):
@@ -28,19 +20,24 @@ class MainWindow(QMainWindow):
         self.resize(1400, 900)
         self._app_settings = AppSettings()
 
-        icon_path = asset_path("forgestation.png")
-        if icon_path.exists():
-            self.setWindowIcon(QIcon(str(icon_path)))
+        self.setWindowIcon(app_window_icon())
 
-        tabs = QTabWidget()
+        self._tabs = QTabWidget()
+        tabs = self._tabs
         self.pipeline = PipelineWindow(
             status_callback=self.statusBar().showMessage,
             view_model=self._vm.pipeline,
+            app_settings=self._app_settings,
         )
         self.models = ModelsTab(view_model=self._vm.models)
+        self.help = HelpTab()
         tabs.addTab(self.pipeline, "Pipeline")
         tabs.addTab(self.models, "Models")
+        tabs.addTab(self.help, "Help")
         tabs.currentChanged.connect(self._vm.set_current_tab)
+        self.pipeline.help_requested.connect(self.show_help)
+        self.models.help_requested.connect(self.show_help)
+        self.help.example_requested.connect(self.show_example)
         self.setCentralWidget(tabs)
         self._vm.statusMessageChanged.connect(self.statusBar().showMessage)
         self.setWindowTitle(self._vm.window_title)
@@ -52,11 +49,21 @@ class MainWindow(QMainWindow):
     def view_model(self) -> MainWindowViewModel:
         return self._vm
 
+    def show_help(self, topic_id: str) -> None:
+        """Switch to the Help tab and navigate to *topic_id*."""
+        self.help.navigate_to(topic_id)
+        self._tabs.setCurrentWidget(self.help)
+
+    def show_example(self, example_id: str) -> None:
+        """Switch to the Pipeline tab and load the curated example *example_id*."""
+        if self.pipeline.load_example(example_id):
+            self._tabs.setCurrentWidget(self.pipeline)
+
     def showEvent(self, event: QShowEvent) -> None:
         super().showEvent(event)
         self._vm.begin_background_warmup()
 
-    def closeEvent(self, event):
+    def closeEvent(self, event: QCloseEvent) -> None:
         self._app_settings.save_window(self)
         self._app_settings.settings.sync()
         self._vm.drain_workers()

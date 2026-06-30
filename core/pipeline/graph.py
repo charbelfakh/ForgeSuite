@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from core.pipeline.node import Node
-from core.pipeline.types import PipelineTypeError, validate_value_kind
+from core.pipeline.types import ANY_KIND, PipelineTypeError, validate_value_kind
 
 
 class PipelineCycleError(ValueError):
@@ -51,11 +51,23 @@ class PipelineGraph:
             )
         output_kind = from_node.output_ports[edge.from_port]
         input_kind = to_node.input_ports[edge.to_port]
-        if output_kind != input_kind:
+        # An "any" port on either side is a wildcard (e.g. Display Output).
+        if output_kind != input_kind and ANY_KIND not in (output_kind, input_kind):
             raise PipelineTypeError(
                 f"Edge {edge.from_node}.{edge.from_port} -> {edge.to_node}.{edge.to_port} "
                 f"kind mismatch: {output_kind!r} -> {input_kind!r}"
             )
+        for existing in self.edges:
+            if existing.to_node == edge.to_node and existing.to_port == edge.to_port:
+                from core.pipeline.specs import input_port_occupied_error
+
+                raise PipelineGraphError(
+                    input_port_occupied_error(
+                        edge.to_node,
+                        edge.to_port,
+                        to_node_type=to_node.name,
+                    )
+                )
         self.edges.append(edge)
 
     def incoming_edges(self, node_id: str) -> list[Edge]:

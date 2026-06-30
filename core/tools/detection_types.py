@@ -44,6 +44,8 @@ class Detection:
     directional: bool = False
     corners_px: BoxCorners | None = None
     visual: DetectionVisualGeometry | None = None
+    # Pixel polygon (segment task): the instance mask outline, when available.
+    mask_polygon: tuple[Point, ...] | None = None
 
 
 def format_detection_rows(

@@ -20,7 +20,11 @@ DEFAULT_IMG_SIZE = 640
 DEFAULT_EPOCHS = 50
 DEFAULT_MODEL_VARIANT = "yolov8n"
 DEFAULT_OBB_MODEL_VARIANT = "yolo11n-obb"
-VALID_OD_TASKS = frozenset({"detect", "obb"})
+DEFAULT_SEG_MODEL_VARIANT = "yolo11n-seg"
+DEFAULT_CLS_MODEL_VARIANT = "yolo11n-cls"
+VALID_OD_TASKS = frozenset({"detect", "obb", "segment", "classify"})
+# Tasks that consume the standard YOLO label layout (images + label files).
+_LABELLED_OD_TASKS = frozenset({"detect", "obb", "segment"})
 _IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
 
 
@@ -140,18 +144,6 @@ def _ensure_data_yaml(
     return candidate
 
 
-def _resolve_data_yaml(dataset_path: str) -> Path:
-    path = Path(dataset_path)
-    if path.is_file() and path.suffix.lower() in {".yaml", ".yml"}:
-        return path
-    candidate = path / "data.yaml"
-    if candidate.is_file():
-        return candidate
-    raise FileNotFoundError(
-        f"YOLO dataset requires data.yaml under {dataset_path!r} or a direct .yaml path."
-    )
-
-
 def _labels_train_dir(dataset_path: Path) -> Path | None:
     for candidate in (dataset_path / "labels" / "train", dataset_path / "labels"):
         if candidate.is_dir():
@@ -218,18 +210,29 @@ def read_class_names_from_data_yaml(data_yaml: Path | str) -> list[str]:
 def _normalize_od_task(task: str | None) -> str:
     normalized = str(task or "detect").strip().lower()
     if normalized not in VALID_OD_TASKS:
-        raise ValueError(f"Unsupported object-detection task {task!r}; choose from: detect, obb")
+        raise ValueError(
+            f"Unsupported object-detection task {task!r}; "
+            f"choose from: {', '.join(sorted(VALID_OD_TASKS))}"
+        )
     return normalized
 
 
+# Per-task default base weights and the YOLO weight suffix.
+_TASK_DEFAULTS = {
+    "obb": (DEFAULT_OBB_MODEL_VARIANT, "-obb"),
+    "segment": (DEFAULT_SEG_MODEL_VARIANT, "-seg"),
+    "classify": (DEFAULT_CLS_MODEL_VARIANT, "-cls"),
+    "detect": (DEFAULT_MODEL_VARIANT, ""),
+}
+
+
 def _default_model_weights(model_variant: str, *, task: str) -> str:
-    variant = model_variant.strip() or (
-        DEFAULT_OBB_MODEL_VARIANT if task == "obb" else DEFAULT_MODEL_VARIANT
-    )
+    default_variant, suffix = _TASK_DEFAULTS.get(task, _TASK_DEFAULTS["detect"])
+    variant = model_variant.strip() or default_variant
     if variant.endswith(".pt"):
         return variant
-    if task == "obb" and not variant.endswith("-obb"):
-        return f"{variant}-obb.pt"
+    if suffix and not variant.endswith(suffix):
+        return f"{variant}{suffix}.pt"
     return f"{variant}.pt"
 
 
@@ -264,7 +267,8 @@ class DummyDetectionTrainer:
         dialog_classes = [str(name) for name in (config.params.get("classes") or ["object"])]
         task = _normalize_od_task(str(config.params.get("task", "detect")))
         data_yaml_path: Path | None = None
-        if dataset_path:
+        # Classify has no YOLO labels (ImageFolder layout) — don't build a data.yaml.
+        if dataset_path and task != "classify":
             data_yaml_path = _ensure_data_yaml(dataset_path, dialog_classes, write=True)
 
         # Match YoloTrainer: authoritative names from data.yaml when one exists.
@@ -347,11 +351,19 @@ class YoloTrainer:
             raise ValueError("YOLO training requires params['dataset_path']")
 
         task = _normalize_od_task(str(config.params.get("task", "detect")))
-        dialog_classes = [str(name) for name in (config.params.get("classes") or [])]
-        data_yaml = _ensure_data_yaml(dataset_path, dialog_classes, write=True)
+        is_classify = task == "classify"
+        # Classify uses an ImageFolder root (train/val/<class>/*); the other tasks
+        # use a YOLO data.yaml built from labelled images.
+        if is_classify:
+            data_yaml = None
+            data_arg = str(Path(dataset_path).resolve())
+        else:
+            dialog_classes = [str(name) for name in (config.params.get("classes") or [])]
+            data_yaml = _ensure_data_yaml(dataset_path, dialog_classes, write=True)
+            data_arg = str(data_yaml)
         epochs = int(config.params.get("epochs", DEFAULT_EPOCHS))
         img_size = int(config.params.get("img_size", DEFAULT_IMG_SIZE))
-        default_variant = DEFAULT_OBB_MODEL_VARIANT if task == "obb" else DEFAULT_MODEL_VARIANT
+        default_variant = _TASK_DEFAULTS.get(task, _TASK_DEFAULTS["detect"])[0]
         model_variant = str(config.params.get("model_variant", default_variant))
 
         model_id = str(config.params.get("model_id") or uuid.uuid4())
@@ -374,7 +386,7 @@ class YoloTrainer:
 
         progress(1, f"Starting YOLO {task} training")
         train_kwargs = {
-            "data": str(data_yaml),
+            "data": data_arg,
             "epochs": epochs,
             "imgsz": img_size,
             "project": str(out_dir),
@@ -382,8 +394,8 @@ class YoloTrainer:
             "device": self._device,
             "verbose": False,
         }
-        if task == "obb":
-            train_kwargs["task"] = "obb"
+        if task != "detect":
+            train_kwargs["task"] = task
         model.train(**train_kwargs)
 
         trainer_box = getattr(model, "trainer", None)
@@ -403,14 +415,25 @@ class YoloTrainer:
         if final_weights.resolve() != best_pt.resolve():
             final_weights.write_bytes(best_pt.read_bytes())
 
-        # Authoritative class names come from data.yaml, not the dialog-typed list.
-        class_names = read_class_names_from_data_yaml(data_yaml)
+        # Authoritative class names: data.yaml for labelled tasks, the trained
+        # model's own names for classify (derived from the ImageFolder subdirs).
+        if is_classify:
+            names = getattr(model, "names", {}) or {}
+            if isinstance(names, dict):
+                class_names = [str(names[k]) for k in sorted(names, key=lambda v: int(v))]
+            else:
+                class_names = [str(n) for n in names]
+        else:
+            class_names = read_class_names_from_data_yaml(data_yaml)
         if not class_names:
-            raise ValueError(f"data.yaml at {data_yaml} did not define any class names")
+            raise ValueError("Training did not yield any class names")
 
         metrics_box = getattr(getattr(model, "trainer", None), "metrics", None)
         map50 = float(getattr(metrics_box, "map50", 0.0) or 0.0) if metrics_box else 0.0
         map5095 = float(getattr(metrics_box, "map", 0.0) or 0.0) if metrics_box else 0.0
+        # Classify reports top-1 accuracy; surface it in the map50 slot for the UI.
+        if is_classify and metrics_box is not None:
+            map50 = float(getattr(metrics_box, "top1", 0.0) or 0.0)
 
         progress(100, "Training complete")
         return TrainResult(

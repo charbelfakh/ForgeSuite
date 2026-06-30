@@ -50,23 +50,26 @@ def test_bgr_with_caliper_zones_overlay_draws_without_error():
     assert overlay.sum() > 0
 
 
-def test_resolve_caliper_picker_image_through_crop_roi():
+def test_resolve_caliper_picker_image_through_crop():
     image = np.zeros((80, 120, 3), dtype=np.uint8)
     image[:, 40:80] = 255
     nodes = [
         SerializedNode("source", "SourceImageNode", 0.0, 0.0, {}),
         SerializedNode(
-            "crop",
-            "CropRoiNode",
+            "roi",
+            "RoiRectangleNode",
             0.0,
             0.0,
             {"x": 0.25, "y": 0.25, "width": 0.5, "height": 0.5},
         ),
+        SerializedNode("crop", "CropNode", 0.0, 0.0, {}),
         SerializedNode("caliper", "CaliperDistanceNode", 0.0, 0.0, {}),
     ]
     edges = [
         SerializedEdge("source", "image", "crop", "image"),
-        SerializedEdge("crop", "roi_image", "caliper", "roi_image"),
+        SerializedEdge("source", "image", "roi", "image"),
+        SerializedEdge("roi", "roi", "crop", "roi"),
+        SerializedEdge("crop", "image", "caliper", "image"),
     ]
     resolved = resolve_caliper_picker_image(
         nodes,
@@ -75,3 +78,20 @@ def test_resolve_caliper_picker_image_through_crop_roi():
         {"source": image},
     )
     assert resolved.shape[0] > 0 and resolved.shape[1] > 0
+
+
+def test_resolve_caliper_picker_image_through_blur():
+    """A caliper fed through an image→image transform resolves to the source image."""
+    image = np.zeros((80, 120, 3), dtype=np.uint8)
+    image[:, 40:80] = 255
+    nodes = [
+        SerializedNode("source", "SourceImageNode", 0.0, 0.0, {}),
+        SerializedNode("blur", "BlurNode", 0.0, 0.0, {}),
+        SerializedNode("caliper", "CaliperDistanceNode", 0.0, 0.0, {}),
+    ]
+    edges = [
+        SerializedEdge("source", "image", "blur", "image"),
+        SerializedEdge("blur", "image", "caliper", "image"),
+    ]
+    resolved = resolve_caliper_picker_image(nodes, edges, "caliper", {"source": image})
+    assert resolved.shape == image.shape

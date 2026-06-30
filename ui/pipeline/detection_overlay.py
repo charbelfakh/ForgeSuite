@@ -53,59 +53,6 @@ def neutral_background_for_detections(
     return np.full((height, width, 3), 48, dtype=np.uint8)
 
 
-def detection_visual_axis_display(
-    image_bgr: np.ndarray | None,
-    detection: Detection,
-    image_width: int,
-    image_height: int,
-    content_rect: tuple[float, float, float, float],
-) -> tuple[tuple[float, float], tuple[float, float], tuple[float, float]] | None:
-    """
-    Return display-space ``(center, tip, tail)`` aligned to the visible object axis.
-
-    Falls back to the model box axis when foreground analysis is unavailable.
-    """
-    if image_bgr is not None and image_bgr.size > 0:
-        segment = principal_axis_segment_pixel(image_bgr, detection)
-        if segment is not None:
-            center_px, tip_px, tail_px = segment
-            return (
-                pixel_point_to_display(
-                    center_px[0],
-                    center_px[1],
-                    image_width,
-                    image_height,
-                    content_rect,
-                ),
-                pixel_point_to_display(
-                    tip_px[0],
-                    tip_px[1],
-                    image_width,
-                    image_height,
-                    content_rect,
-                ),
-                pixel_point_to_display(
-                    tail_px[0],
-                    tail_px[1],
-                    image_width,
-                    image_height,
-                    content_rect,
-                ),
-            )
-
-    corners = detection_box_corners_display(
-        detection.cx,
-        detection.cy,
-        detection.width_px,
-        detection.height_px,
-        detection.angle_deg,
-        image_width,
-        image_height,
-        content_rect,
-        corners_px=detection.corners_px,
-    )
-    return detection_axis_from_corners_display(corners, detection.angle_deg)
-
 
 def _xy_axes_pixel(
     image_bgr: np.ndarray | None,

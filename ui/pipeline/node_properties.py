@@ -6,12 +6,15 @@ from typing import Callable
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
+    QHBoxLayout,
     QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QSpinBox,
@@ -40,12 +43,17 @@ from core.tools.registry import (
     normalize_object_detection_config,
 )
 from core.models.presets import (
+    OBJECT_DETECTION_MODULE,
     list_detection_model_presets,
     preset_display_name,
+    preset_matches_module,
     resolve_record_for_preset,
 )
 from core.object_detection import DEFAULT_CONFIDENCE_THRESHOLD
 from ui.pipeline.source_image import list_folder_images
+from core.roi import ROI_COMBINE_NODE, is_roi_node_type
+from core.pipeline.specs import hidden_params_for_mode, mode_choices, mode_field_for
+from ui.pipeline.canvas import normalize_node_id_candidate
 
 
 class _AutoSaveDialog(QDialog):
@@ -66,29 +74,104 @@ def _threshold_spin(value: float) -> QDoubleSpinBox:
     return spin
 
 
+def _int_spin(value: int, lo: int, hi: int) -> QSpinBox:
+    spin = QSpinBox()
+    spin.setRange(int(lo), int(hi))
+    spin.setValue(int(value))
+    return spin
+
+
+def _float_spin(value: float, lo: float, hi: float, *, decimals: int = 3, step: float = 0.1) -> QDoubleSpinBox:
+    spin = QDoubleSpinBox()
+    spin.setDecimals(decimals)
+    spin.setRange(float(lo), float(hi))
+    spin.setSingleStep(step)
+    spin.setValue(float(value))
+    return spin
+
+
+def _data_combo(options: list[tuple[str, str]], current: str) -> QComboBox:
+    combo = QComboBox()
+    for label, data in options:
+        combo.addItem(label, data)
+    idx = combo.findData(current)
+    combo.setCurrentIndex(idx if idx >= 0 else 0)
+    return combo
+
+
 def open_node_properties(
     node,
     *,
     on_load_tool: Callable[[str, str, str], None],
     on_pick_roi: Callable[[str], None],
     on_pick_caliper_zone: Callable[[str, str], None] | None = None,
+    on_pick_color: Callable[[str, Callable[[dict], None]], None] | None = None,
+    on_capture_fixture: Callable[[str, Callable[[dict], None]], None] | None = None,
+    on_rename_node: Callable[[str], str | None] | None = None,
+    on_help: Callable[[], None] | None = None,
     parent=None,
 ) -> QDialog:
     node_type = node.node_type
     title = f"{node._spec['title']} — {node.node_id}"
     dialog = _AutoSaveDialog(title, parent)
+    dialog.setMinimumWidth(380)
     layout = QVBoxLayout(dialog)
+    layout.setContentsMargins(16, 16, 16, 12)
+    layout.setSpacing(12)
+
     form = QFormLayout()
+    form.setLabelAlignment(Qt.AlignRight)
+    form.setHorizontalSpacing(12)
+    form.setVerticalSpacing(8)
     layout.addLayout(form)
+
+    # Mode-dependent rows: a module with selectable modes (e.g. Contrast, Threshold
+    # Image) registers each mode-specific field here; only the active mode's
+    # parameters stay visible. The visibility rules live in the backend
+    # (core.pipeline.specs.NODE_MODE_PARAMS) so they can't drift from the node.
+    _mode_widgets: dict[str, QWidget] = {}
+
+    def _apply_mode_visibility() -> None:
+        field = mode_field_for(node_type)
+        if field is None:
+            return
+        hidden = hidden_params_for_mode(node_type, str(node.config.get(field, "")))
+        for param, widget in _mode_widgets.items():
+            form.setRowVisible(widget, param not in hidden)
 
     def save():
         node.refresh_summary()
         node.config_changed.emit()
         node.update()
 
+    def _update_dialog_title() -> None:
+        dialog.setWindowTitle(f"{node._spec['title']} — {node.node_id}")
+
+    name_edit = QLineEdit(node.node_id)
+    name_edit.setClearButtonEnabled(True)
+    name_edit.setPlaceholderText("Unique node name")
+
+    def apply_name() -> None:
+        if on_rename_node is None:
+            return
+        new_name = name_edit.text()
+        if normalize_node_id_candidate(new_name) == node.node_id:
+            name_edit.setText(node.node_id)
+            return
+        error = on_rename_node(new_name)
+        if error:
+            QMessageBox.warning(dialog, "Rename node", error)
+            name_edit.setText(node.node_id)
+            return
+        _update_dialog_title()
+        name_edit.setText(node.node_id)
+
+    name_edit.editingFinished.connect(apply_name)
+    form.addRow("Name:", name_edit)
+
     if node_type == "SourceImageNode":
         mode_combo = QComboBox()
-        mode_combo.addItem("Image file", "file")
+        mode_combo.addItem("Single image", "file")
         mode_combo.addItem("Image folder", "folder")
         current_mode = node.config.get("source_mode", "file")
         if current_mode == "viewer":
@@ -127,6 +210,7 @@ def open_node_properties(
         folder_form = QFormLayout(folder_page)
         folder_label = QLabel(node.config.get("folder") or "(none)")
         folder_label.setWordWrap(True)
+        folder_count_label = QLabel("")
         index_spin = QSpinBox()
         index_spin.setMinimum(0)
         index_spin.setMaximum(9999)
@@ -135,8 +219,14 @@ def open_node_properties(
 
         def refresh_folder_index_max():
             paths = list_folder_images(node.config.get("folder", ""))
-            index_spin.setMaximum(max(0, len(paths) - 1))
-            if paths and index_spin.value() >= len(paths):
+            count = len(paths)
+            folder_count_label.setText(
+                f"{count} image{'s' if count != 1 else ''} in folder"
+                if count
+                else "No images found in folder"
+            )
+            index_spin.setMaximum(max(0, count - 1))
+            if paths and index_spin.value() >= count:
                 index_spin.setValue(0)
 
         def pick_folder():
@@ -145,6 +235,7 @@ def open_node_properties(
             if path:
                 node.config["folder"] = path
                 node.config["index"] = 0
+                node.config["source_mode"] = "folder"
                 folder_label.setText(path)
                 refresh_folder_index_max()
                 index_spin.setValue(0)
@@ -155,7 +246,8 @@ def open_node_properties(
             lambda v: (node.config.__setitem__("index", int(v)), save())
         )
         folder_form.addRow("Folder:", folder_label)
-        folder_form.addRow("Index:", index_spin)
+        folder_form.addRow("Images:", folder_count_label)
+        folder_form.addRow("Start index:", index_spin)
         folder_form.addRow("", browse_folder)
         refresh_folder_index_max()
         stack.addWidget(folder_page)
@@ -181,7 +273,6 @@ def open_node_properties(
         def refresh_presets():
             preset_combo.blockSignals(True)
             preset_combo.clear()
-            from core.models.presets import preset_display_name
 
             tool_name = str(node.config.get("tool", ANOMALY_DETECTION_TOOL))
             for preset_id in get_tool(tool_name).list_presets():
@@ -192,10 +283,13 @@ def open_node_properties(
             if idx < 0 and preset_combo.count() > 0:
                 idx = 0
                 node.config["preset"] = preset_combo.itemData(0)
-                node.loaded_tool = None
-                node.set_load_state("not_loaded")
             if idx >= 0:
                 preset_combo.setCurrentIndex(idx)
+            if preset_combo.count() == 0:
+                preset_combo.addItem("(no Anomaly Detection models)", "")
+                preset_combo.setEnabled(False)
+            else:
+                preset_combo.setEnabled(True)
             preset_combo.blockSignals(False)
 
         refresh_presets()
@@ -212,9 +306,14 @@ def open_node_properties(
             if not USE_DUMMY:
                 node.config["tool"] = ANOMALY_DETECTION_TOOL
             node.loaded_tool = None
-            node.set_load_state("not_loaded")
+            node.set_load_state("loading")
             save()
             status.setText(node._status_text())
+            if USE_DUMMY:
+                node.set_loaded_tool(get_tool("Dummy").load(ToolLoadContext.from_preset("default")))
+                status.setText(node._status_text())
+            else:
+                on_load_tool(node.node_id, ANOMALY_DETECTION_TOOL, preset)
 
         preset_combo.currentIndexChanged.connect(on_preset_change)
         form.addRow("Model:", preset_combo)
@@ -251,6 +350,8 @@ def open_node_properties(
         if USE_DUMMY:
             node.set_loaded_tool(get_tool("Dummy").load(ToolLoadContext.from_preset("default")))
             status.setText(node._status_text())
+        elif str(node.config.get("preset", "")).strip() and node.loaded_tool is None:
+            load_model()
 
     elif node_type in {"ThresholdVerdictNode", "ConstantThresholdNode"}:
         spin = _threshold_spin(float(node.config.get("threshold", 0.5)))
@@ -272,28 +373,256 @@ def open_node_properties(
         form.addRow("Nominal:", nominal_spin)
         form.addRow("Tolerance (±):", tol_spin)
 
-    elif node_type == "CropRoiNode":
-        for key, label in (("x", "X"), ("y", "Y"), ("width", "Width"), ("height", "Height")):
-            box = QDoubleSpinBox()
-            box.setDecimals(4)
-            box.setRange(0.0, 1.0)
-            box.setSingleStep(0.05)
-            box.setValue(float(node.config.get(key, 0.1)))
-            box.valueChanged.connect(
-                lambda v, k=key: (node.config.__setitem__(k, float(v)), save())
+    elif node_type == "CalibrationConstantNode":
+        mm_spin = QDoubleSpinBox()
+        mm_spin.setDecimals(6)
+        mm_spin.setRange(0.0, 1e6)
+        mm_spin.setValue(float(node.config.get("mm_per_px", 1.0)))
+        mm_spin.valueChanged.connect(
+            lambda v: (node.config.__setitem__("mm_per_px", float(v)), save())
+        )
+        form.addRow("mm per px:", mm_spin)
+
+    elif node_type == "TextReadNode":
+        mode_combo = QComboBox()
+        mode_combo.addItem("Auto (barcode + OCR)", "auto")
+        mode_combo.addItem("Barcode only", "barcode")
+        mode_combo.addItem("OCR only", "ocr")
+        current = str(node.config.get("mode", "auto"))
+        idx = mode_combo.findData(current)
+        mode_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        mode_combo.currentIndexChanged.connect(
+            lambda _i: (node.config.__setitem__("mode", str(mode_combo.currentData())), save())
+        )
+        form.addRow("Mode:", mode_combo)
+
+    elif node_type == "TextMatchVerdictNode":
+        pattern_edit = QLineEdit(str(node.config.get("pattern", "")))
+        pattern_edit.setPlaceholderText("regex, e.g. ^ABC-\\d+$")
+        pattern_edit.textChanged.connect(
+            lambda text: (node.config.__setitem__("pattern", str(text)), save())
+        )
+        match_combo = QComboBox()
+        match_combo.addItem("Any matches", "any")
+        match_combo.addItem("All match", "all")
+        match_combo.addItem("None match", "none")
+        current_match = str(node.config.get("match_mode", "any"))
+        midx = match_combo.findData(current_match)
+        match_combo.setCurrentIndex(midx if midx >= 0 else 0)
+        match_combo.currentIndexChanged.connect(
+            lambda _i: (node.config.__setitem__("match_mode", str(match_combo.currentData())), save())
+        )
+        form.addRow("Pattern:", pattern_edit)
+        form.addRow("Match:", match_combo)
+
+    elif node_type == "BlurNode":
+        method = _data_combo([("Gaussian", "gaussian"), ("Median", "median")], str(node.config.get("method", "gaussian")))
+        method.currentIndexChanged.connect(lambda _i: (node.config.__setitem__("method", str(method.currentData())), save()))
+        ksize = _int_spin(node.config.get("ksize", 3), 1, 99)
+        ksize.valueChanged.connect(lambda v: (node.config.__setitem__("ksize", int(v)), save()))
+        form.addRow("Method:", method)
+        form.addRow("Kernel size:", ksize)
+
+    elif node_type == "MorphologyNode":
+        op = _data_combo([("Erode", "erode"), ("Dilate", "dilate"), ("Open", "open"), ("Close", "close")], str(node.config.get("op", "open")))
+        op.currentIndexChanged.connect(lambda _i: (node.config.__setitem__("op", str(op.currentData())), save()))
+        ksize = _int_spin(node.config.get("ksize", 3), 1, 99)
+        ksize.valueChanged.connect(lambda v: (node.config.__setitem__("ksize", int(v)), save()))
+        iters = _int_spin(node.config.get("iterations", 1), 1, 20)
+        iters.valueChanged.connect(lambda v: (node.config.__setitem__("iterations", int(v)), save()))
+        form.addRow("Operation:", op)
+        form.addRow("Kernel size:", ksize)
+        form.addRow("Iterations:", iters)
+
+    elif node_type == "ThresholdImageNode":
+        method = _data_combo(
+            mode_choices("ThresholdImageNode"),
+            str(node.config.get("method", "binary")),
+        )
+        method.currentIndexChanged.connect(lambda _i: (node.config.__setitem__("method", str(method.currentData())), _apply_mode_visibility(), save()))
+        thresh = _int_spin(int(node.config.get("thresh", 127)), 0, 255)
+        thresh.valueChanged.connect(lambda v: (node.config.__setitem__("thresh", float(v)), save()))
+        maxval = _int_spin(int(node.config.get("maxval", 255)), 0, 255)
+        maxval.valueChanged.connect(lambda v: (node.config.__setitem__("maxval", float(v)), save()))
+        block = _int_spin(int(node.config.get("block_size", 11)), 3, 199)
+        block.valueChanged.connect(lambda v: (node.config.__setitem__("block_size", int(v)), save()))
+        cval = _float_spin(node.config.get("c", 2.0), -50.0, 50.0, decimals=1, step=0.5)
+        cval.valueChanged.connect(lambda v: (node.config.__setitem__("c", float(v)), save()))
+        form.addRow("Method:", method)
+        form.addRow("Threshold:", thresh)
+        form.addRow("Max value:", maxval)
+        form.addRow("Adaptive block:", block)
+        form.addRow("Adaptive C:", cval)
+        _mode_widgets.update(thresh=thresh, block_size=block, c=cval)
+        _apply_mode_visibility()
+
+    elif node_type == "ContrastNode":
+        mode = _data_combo(mode_choices("ContrastNode"), str(node.config.get("mode", "linear")))
+        mode.currentIndexChanged.connect(lambda _i: (node.config.__setitem__("mode", str(mode.currentData())), _apply_mode_visibility(), save()))
+        alpha = _float_spin(node.config.get("alpha", 1.0), 0.0, 5.0, decimals=2, step=0.05)
+        alpha.valueChanged.connect(lambda v: (node.config.__setitem__("alpha", float(v)), save()))
+        beta = _int_spin(int(node.config.get("beta", 0)), -255, 255)
+        beta.valueChanged.connect(lambda v: (node.config.__setitem__("beta", float(v)), save()))
+        gamma = _float_spin(node.config.get("gamma", 1.0), 0.1, 5.0, decimals=2, step=0.05)
+        gamma.valueChanged.connect(lambda v: (node.config.__setitem__("gamma", float(v)), save()))
+        clip = _float_spin(node.config.get("clip_limit", 2.0), 0.1, 40.0, decimals=1, step=0.5)
+        clip.valueChanged.connect(lambda v: (node.config.__setitem__("clip_limit", float(v)), save()))
+        form.addRow("Mode:", mode)
+        form.addRow("Contrast (linear α):", alpha)
+        form.addRow("Brightness (linear β):", beta)
+        form.addRow("Gamma:", gamma)
+        form.addRow("CLAHE clip:", clip)
+        _mode_widgets.update(alpha=alpha, beta=beta, gamma=gamma, clip_limit=clip)
+        _apply_mode_visibility()
+
+    elif node_type in {"ColorThresholdNode", "ColorPresenceNode"}:
+        bounds = {"h": 179, "s": 255, "v": 255}
+        color_spins: dict[str, QSpinBox] = {}
+        for ch in ("h", "s", "v"):
+            lo = _int_spin(int(node.config.get(f"{ch}_low", 0)), 0, bounds[ch])
+            hi = _int_spin(int(node.config.get(f"{ch}_high", bounds[ch])), 0, bounds[ch])
+            lo.valueChanged.connect(lambda v, c=ch: (node.config.__setitem__(f"{c}_low", int(v)), save()))
+            hi.valueChanged.connect(lambda v, c=ch: (node.config.__setitem__(f"{c}_high", int(v)), save()))
+            form.addRow(f"{ch.upper()} low:", lo)
+            form.addRow(f"{ch.upper()} high:", hi)
+            color_spins[f"{ch}_low"] = lo
+            color_spins[f"{ch}_high"] = hi
+
+        if on_pick_color is not None:
+            def _apply_band(band: dict) -> None:
+                # Setting spin values triggers their valueChanged → config + save.
+                for key, spin in color_spins.items():
+                    if key in band:
+                        spin.setValue(int(band[key]))
+
+            pick_color_btn = QPushButton("Sample color from image…")
+            pick_color_btn.clicked.connect(lambda: on_pick_color(node.node_id, _apply_band))
+            form.addRow("", pick_color_btn)
+
+    elif node_type == "CircleFitNode":
+        for key, lo, hi, dec, step in (
+            ("dp", 0.5, 3.0, 2, 0.1), ("min_dist_frac", 0.01, 1.0, 2, 0.05),
+            ("param1", 1.0, 300.0, 0, 5.0), ("param2", 1.0, 300.0, 0, 5.0),
+            ("min_radius_frac", 0.0, 1.0, 2, 0.05), ("max_radius_frac", 0.0, 1.0, 2, 0.05),
+        ):
+            default = {"dp": 1.2, "min_dist_frac": 0.25, "param1": 100.0, "param2": 30.0,
+                       "min_radius_frac": 0.05, "max_radius_frac": 0.5}[key]
+            spin = _float_spin(node.config.get(key, default), lo, hi, decimals=dec, step=step)
+            spin.valueChanged.connect(lambda v, k=key: (node.config.__setitem__(k, float(v)), save()))
+            form.addRow(f"{key.replace('_', ' ')}:", spin)
+
+    elif node_type == "MathNode":
+        op = _data_combo(
+            [("Add", "add"), ("Subtract", "subtract"), ("Multiply", "multiply"),
+             ("Divide", "divide"), ("Min", "min"), ("Max", "max")],
+            str(node.config.get("op", "add")),
+        )
+        op.currentIndexChanged.connect(lambda _i: (node.config.__setitem__("op", str(op.currentData())), save()))
+        form.addRow("Operation:", op)
+
+    elif node_type == "FixtureNode":
+        rx = _float_spin(node.config.get("ref_x", 0.5), 0.0, 1.0, decimals=3, step=0.01)
+        rx.valueChanged.connect(lambda v: (node.config.__setitem__("ref_x", float(v)), save()))
+        ry = _float_spin(node.config.get("ref_y", 0.5), 0.0, 1.0, decimals=3, step=0.01)
+        ry.valueChanged.connect(lambda v: (node.config.__setitem__("ref_y", float(v)), save()))
+        rang = _float_spin(node.config.get("ref_angle_deg", 0.0), -360.0, 360.0, decimals=1, step=1.0)
+        rang.valueChanged.connect(lambda v: (node.config.__setitem__("ref_angle_deg", float(v)), save()))
+        rot = QCheckBox("Correct rotation")
+        rot.setChecked(bool(node.config.get("correct_rotation", True)))
+        rot.toggled.connect(lambda checked: (node.config.__setitem__("correct_rotation", bool(checked)), save()))
+        form.addRow("Reference X:", rx)
+        form.addRow("Reference Y:", ry)
+        form.addRow("Reference angle:", rang)
+        form.addRow("", rot)
+
+        if on_capture_fixture is not None:
+            def _apply_ref(ref: dict) -> None:
+                if "ref_x" in ref:
+                    rx.setValue(float(ref["ref_x"]))
+                if "ref_y" in ref:
+                    ry.setValue(float(ref["ref_y"]))
+                if "ref_angle_deg" in ref:
+                    rang.setValue(float(ref["ref_angle_deg"]))
+
+            capture_btn = QPushButton("Capture reference from current run…")
+            capture_btn.clicked.connect(lambda: on_capture_fixture(node.node_id, _apply_ref))
+            form.addRow("", capture_btn)
+
+    elif node_type == "CountVerdictNode":
+        mode_combo = _data_combo(
+            mode_choices("CountVerdictNode"), str(node.config.get("mode", "min"))
+        )
+
+        expected_spin = QSpinBox()
+        expected_spin.setRange(0, 100000)
+        expected_spin.setValue(int(node.config.get("expected", 1)))
+        max_spin = QSpinBox()
+        max_spin.setRange(0, 100000)
+        max_spin.setValue(int(node.config.get("max_expected", 1)))
+
+        mode_combo.currentIndexChanged.connect(
+            lambda _i: (
+                node.config.__setitem__("mode", str(mode_combo.currentData())),
+                _apply_mode_visibility(),
+                save(),
             )
-            form.addRow(f"{label}:", box)
+        )
+        expected_spin.valueChanged.connect(
+            lambda v: (node.config.__setitem__("expected", int(v)), save())
+        )
+        max_spin.valueChanged.connect(
+            lambda v: (node.config.__setitem__("max_expected", int(v)), save())
+        )
+        form.addRow("Mode:", mode_combo)
+        form.addRow("Expected count:", expected_spin)
+        form.addRow("Max (range):", max_spin)
+        _mode_widgets.update(max_expected=max_spin)
+        _apply_mode_visibility()
+
+    elif is_roi_node_type(node_type):
+        keep_combo = QComboBox()
+        keep_combo.addItem("Inner", "inner")
+        keep_combo.addItem("Outer", "outer")
+        current_keep = str(node.config.get("keep_mode", "inner"))
+        keep_index = keep_combo.findData(current_keep)
+        keep_combo.setCurrentIndex(keep_index if keep_index >= 0 else 0)
+        keep_combo.currentIndexChanged.connect(
+            lambda _i: (
+                node.config.__setitem__("keep_mode", str(keep_combo.currentData())),
+                save(),
+            )
+        )
+        form.addRow("Keep:", keep_combo)
 
         pick_btn = QPushButton("Pick on connected image…")
         pick_btn.clicked.connect(lambda: on_pick_roi(node.node_id))
         form.addRow("", pick_btn)
 
+    elif node_type == ROI_COMBINE_NODE:
+        mode_combo = QComboBox()
+        mode_combo.addItem("Intersection", "intersection")
+        mode_combo.addItem("Union", "union")
+        current_mode = str(node.config.get("mode", "intersection"))
+        mode_index = mode_combo.findData(current_mode)
+        mode_combo.setCurrentIndex(mode_index if mode_index >= 0 else 0)
+        mode_combo.currentIndexChanged.connect(
+            lambda _i: (
+                node.config.__setitem__("mode", str(mode_combo.currentData())),
+                save(),
+            )
+        )
+        form.addRow("Mode:", mode_combo)
+
     elif node_type == "CombineNode":
         combo = QComboBox()
-        combo.addItems(["any_defect", "all_pass"])
-        combo.setCurrentText(node.config.get("mode", "any_defect"))
-        combo.currentTextChanged.connect(
-            lambda text: (node.config.__setitem__("mode", text), save())
+        combo.addItem("All pass (AND)", "all_pass")
+        combo.addItem("Any pass (OR)", "any_pass")
+        current_mode = str(node.config.get("mode", "all_pass"))
+        if current_mode == "any_defect":  # legacy alias
+            current_mode = "all_pass"
+        combo.setCurrentIndex(max(0, combo.findData(current_mode)))
+        combo.currentIndexChanged.connect(
+            lambda _index: (node.config.__setitem__("mode", str(combo.currentData())), save())
         )
         form.addRow("Mode:", combo)
 
@@ -791,6 +1120,40 @@ def open_node_properties(
         form.addRow("Max matches:", max_matches)
         refresh_thumbnail()
 
+    elif node_type == "ImageClassifyNode":
+        def _is_classify_preset(preset: str) -> bool:
+            record = resolve_record_for_preset(preset)
+            if record is None:
+                return False
+            task = str(getattr(record, "task", "") or record.params.get("task")
+                       or record.metrics.get("task") or "")
+            return task == "classify"
+
+        preset_combo = QComboBox()
+        cls_presets = [p for p in list_detection_model_presets() if _is_classify_preset(p)]
+        current_preset = str(node.config.get("preset", ""))
+        if cls_presets:
+            for preset in cls_presets:
+                preset_combo.addItem(preset_display_name(preset), preset)
+            idx = preset_combo.findData(current_preset)
+            if idx < 0:
+                node.config["preset"] = preset_combo.itemData(0)
+            else:
+                preset_combo.setCurrentIndex(idx)
+            preset_combo.currentIndexChanged.connect(
+                lambda _i: (node.config.__setitem__("preset", str(preset_combo.currentData())), save())
+            )
+        else:
+            preset_combo.addItem("(no Classify models)", "")
+            preset_combo.setEnabled(False)
+            cls_hint = QLabel(
+                "Train a model in the Models tab with Module “Object Detection” "
+                "and Task “Classify (whole image)”."
+            )
+            cls_hint.setWordWrap(True)
+            form.addRow("", cls_hint)
+        form.addRow("Model:", preset_combo)
+
     elif node_type == "ObjectDetectNode":
         if not str(node.config.get("preset", "")).strip():
             normalize_object_detection_config(node.config)
@@ -800,7 +1163,11 @@ def open_node_properties(
         if presets:
             for preset in presets:
                 preset_combo.addItem(preset_display_name(preset), preset)
-            if current_preset and preset_combo.findData(current_preset) < 0:
+            if (
+                current_preset
+                and preset_combo.findData(current_preset) < 0
+                and preset_matches_module(current_preset, OBJECT_DETECTION_MODULE)
+            ):
                 preset_combo.addItem(preset_display_name(current_preset), current_preset)
             preset_index = preset_combo.findData(current_preset)
             if preset_index >= 0:
@@ -905,7 +1272,32 @@ def open_node_properties(
     else:
         layout.addWidget(QLabel("No configurable properties for this node."))
 
+    layout.addStretch(1)
+
     close_btn = QPushButton("Close")
     close_btn.clicked.connect(dialog.close)
     layout.addWidget(close_btn)
+
+    # Footer row below Close: Debug toggle on the far left, Help link on the far
+    # right. Debug, when on, prints this node's port outputs to the Debug tab.
+    footer = QHBoxLayout()
+    footer.setContentsMargins(0, 0, 0, 0)
+
+    debug_check = QCheckBox("Debug")
+    debug_check.setChecked(bool(node.config.get("debug", False)))
+    debug_check.setToolTip("Print this module's outputs to the Debug tab on run")
+    debug_check.toggled.connect(
+        lambda checked: (node.config.__setitem__("debug", bool(checked)), save())
+    )
+    footer.addWidget(debug_check)
+    footer.addStretch(1)
+
+    if on_help is not None:
+        help_link = QLabel('<a href="#">📖 Help →</a>')
+        help_link.setObjectName("nodeHelpLink")
+        help_link.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        help_link.linkActivated.connect(lambda _href: on_help())
+        footer.addWidget(help_link)
+
+    layout.addLayout(footer)
     return dialog

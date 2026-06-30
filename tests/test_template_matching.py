@@ -121,6 +121,46 @@ def test_match_returns_empty_for_no_match_scene():
     assert matches == []
 
 
+def test_match_repeated_flat_textured_instances_degrades_gracefully():
+    """Identical repeats defeat the ratio pre-filter, so the matcher must degrade safely.
+
+    With three identical textured copies, every template keypoint has near-equally-close
+    candidates at each instance; the Lowe ratio test discards those ambiguous pairs. The
+    documented behavior is *graceful degradation*: at least one solid, non-duplicated
+    match, never more than the number of instances, never a crash. (This is why the shipped
+    scope targets distinguishable flat textured parts, not dense identical tilings.)
+    """
+    template = textured_template()
+    artifact = prepare_test_artifact(template)
+    scene = np.zeros((500, 500, 3), dtype=np.uint8)
+    placements = [(60, 60), (300, 80), (160, 320)]
+    for x, y in placements:
+        scene = place_template(scene, template, x, y)
+
+    matches = match(scene, artifact, min_inliers=4, max_matches=5)
+    assert 1 <= len(matches) <= len(placements)
+    assert matches[0].inlier_count >= 4
+    # No two reported matches collapse onto the same location.
+    centroids = [m.centroid_norm for m in matches]
+    for i in range(len(centroids)):
+        for j in range(i + 1, len(centroids)):
+            dx = centroids[i][0] - centroids[j][0]
+            dy = centroids[i][1] - centroids[j][1]
+            assert (dx * dx + dy * dy) ** 0.5 > 0.1
+
+
+def test_match_rejects_low_texture_target():
+    """Backs the 'flat textured parts only' scope: a flat untextured blob yields no match."""
+    # A solid, near-featureless gray square — the low-texture case we explicitly do NOT claim.
+    blank = np.full((80, 80, 3), 128, dtype=np.uint8)
+    artifact = prepare_test_artifact(blank)
+    scene = np.full((400, 400, 3), 128, dtype=np.uint8)
+    cv2.rectangle(scene, (150, 150), (230, 230), (128, 128, 128), -1)
+
+    matches = match(scene, artifact, min_inliers=4, max_matches=3)
+    assert matches == []
+
+
 def test_template_match_node_outputs_match_list_count_and_pose():
     template = textured_template()
     artifact = prepare_test_artifact(template)
@@ -134,19 +174,19 @@ def test_template_match_node_outputs_match_list_count_and_pose():
     assert outputs["pose"].data.centroid_norm[0] > 0.0
 
 
-def test_template_match_node_accepts_roi_image():
+def test_template_match_node_accepts_cropped_image():
     template = textured_template()
     artifact = prepare_test_artifact(template)
     roi = place_template(np.zeros((200, 200, 3), dtype=np.uint8), template, 40, 30)
     node = TemplateMatchNode("tmpl", artifact=artifact, min_inliers=4)
 
-    outputs = node.run({"roi_image": PipelineValue("roi_image", roi)})
+    outputs = node.run({"image": PipelineValue("image", roi)})
     assert outputs["count"].data == 1
 
 
 def test_template_port_kinds_validate():
     validate_node_connection("SourceImageNode", "image", "TemplateMatchNode", "image")
-    validate_node_connection("CropRoiNode", "roi_image", "TemplateMatchNode", "roi_image")
+    validate_node_connection("CropNode", "image", "TemplateMatchNode", "image")
     with pytest.raises(Exception):
         validate_node_connection("SourceImageNode", "image", "BlobFilterNode", "blob_list")
 

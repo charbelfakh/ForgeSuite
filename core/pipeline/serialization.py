@@ -4,11 +4,21 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any
 
 import numpy as np
 
-from core import NormRect
+from core.roi import (
+    ROI_CIRCLE,
+    ROI_FREEHAND,
+    ROI_RECTANGLE,
+    ROI_NODE_TYPE_BY_KIND,
+    default_roi_config,
+    default_roi_config_for_node,
+    is_roi_node_type,
+    normalize_roi_config,
+    normalize_roi_config_for_node,
+)
 from core.pipeline.graph import Edge, PipelineGraph, PipelineGraphError
 from core.pipeline.node import (
     BlobDetectNode,
@@ -20,12 +30,33 @@ from core.pipeline.node import (
     CaliperMeasurementOutputNode,
     CombineNode,
     ConstantThresholdNode,
-    CropRoiNode,
+    CropNode,
+    DisplayOutputNode,
     HeatmapOutputNode,
+    ImageClassifyNode,
     Node,
     ObjectDetectNode,
     PoseOutputNode,
+    RoiCircleNode,
+    RoiCombineNode,
+    RoiFreehandNode,
+    RoiRectangleNode,
+    CalibrateMeasurementNode,
+    CalibrationConstantNode,
+    CountVerdictNode,
     ScoreOutputNode,
+    TextMatchVerdictNode,
+    TextOutputNode,
+    TextReadNode,
+    BlurNode,
+    MorphologyNode,
+    ThresholdImageNode,
+    ContrastNode,
+    ColorThresholdNode,
+    ColorPresenceNode,
+    CircleFitNode,
+    MathNode,
+    FixtureNode,
     SourceImageNode,
     TemplateMatchNode,
     ToleranceVerdictNode,
@@ -78,6 +109,35 @@ def default_node_config(node_type: str) -> dict[str, Any]:
         return {"threshold": 0.5}
     if node_type == "ToleranceVerdictNode":
         return {"nominal": 0.0, "tolerance": 1.0}
+    if node_type == "CountVerdictNode":
+        return {"expected": 1, "mode": "min", "max_expected": 1}
+    if node_type == "CalibrationConstantNode":
+        return {"mm_per_px": 1.0}
+    if node_type == "TextReadNode":
+        return {"mode": "auto"}
+    if node_type in ("BarcodeReadNode", "QrCodeReadNode", "OcrReadNode"):
+        return {}
+    if node_type == "TextMatchVerdictNode":
+        return {"pattern": "", "match_mode": "any"}
+    if node_type == "BlurNode":
+        return {"method": "gaussian", "ksize": 3}
+    if node_type == "MorphologyNode":
+        return {"op": "open", "ksize": 3, "iterations": 1}
+    if node_type == "ThresholdImageNode":
+        return {"method": "binary", "thresh": 127.0, "maxval": 255.0, "block_size": 11, "c": 2.0}
+    if node_type == "ContrastNode":
+        return {"mode": "linear", "alpha": 1.0, "beta": 0.0, "gamma": 1.0, "clip_limit": 2.0, "tile": 8}
+    if node_type in {"ColorThresholdNode", "ColorPresenceNode"}:
+        return {"h_low": 0, "s_low": 0, "v_low": 0, "h_high": 179, "s_high": 255, "v_high": 255}
+    if node_type == "CircleFitNode":
+        return {
+            "dp": 1.2, "min_dist_frac": 0.25, "param1": 100.0, "param2": 30.0,
+            "min_radius_frac": 0.05, "max_radius_frac": 0.5,
+        }
+    if node_type == "MathNode":
+        return {"op": "add"}
+    if node_type == "FixtureNode":
+        return {"ref_x": 0.5, "ref_y": 0.5, "ref_angle_deg": 0.0, "correct_rotation": True}
     if node_type == "SourceImageNode":
         return {
             "source_mode": "file",
@@ -85,10 +145,16 @@ def default_node_config(node_type: str) -> dict[str, Any]:
             "folder": "",
             "index": 0,
         }
+    if node_type == "CropNode":
+        return {}
+    if node_type in {"RoiRectangleNode", "RoiCircleNode", "RoiFreehandNode"}:
+        return default_roi_config_for_node(node_type)
+    if node_type == "RoiCombineNode":
+        return {"mode": "intersection"}
     if node_type == "CropRoiNode":
-        return {"x": 0.1, "y": 0.1, "width": 0.6, "height": 0.6}
+        return default_roi_config()
     if node_type == "CombineNode":
-        return {"mode": "any_defect"}
+        return {"mode": "all_pass"}
     if node_type == "BlobDetectNode":
         return {
             "threshold_mode": "binary",
@@ -162,16 +228,105 @@ def default_node_config(node_type: str) -> dict[str, Any]:
             "max_detections": 100,
             "class_allowlist": [],
         }
+    if node_type == "ImageClassifyNode":
+        return {"tool": OBJECT_DETECTION_TOOL, "preset": ""}
     return {}
 
 
-def _norm_rect_from_config(config: dict[str, Any]) -> NormRect:
-    return NormRect(
-        float(config.get("x", 0.1)),
-        float(config.get("y", 0.1)),
-        float(config.get("width", 0.6)),
-        float(config.get("height", 0.6)),
-    )
+def _roi_config_from_dict(node_type: str, config: dict[str, Any]) -> dict[str, Any]:
+    if is_roi_node_type(node_type):
+        return normalize_roi_config_for_node(node_type, config)
+    return normalize_roi_config(config)
+
+
+def _migrate_combine_input_edges(
+    nodes: list[SerializedNode],
+    edges: list[SerializedEdge],
+) -> list[SerializedEdge]:
+    """Map legacy multi-wire combine.verdict inputs to verdict_a / verdict_b."""
+    combine_ids = {node.id for node in nodes if node.type == "CombineNode"}
+    if not combine_ids:
+        return edges
+
+    counts: dict[str, int] = {}
+    migrated: list[SerializedEdge] = []
+    for edge in edges:
+        if edge.to_node not in combine_ids or edge.to_port != "verdict":
+            migrated.append(edge)
+            continue
+        index = counts.get(edge.to_node, 0)
+        if index >= 2:
+            continue
+        port = "verdict_a" if index == 0 else "verdict_b"
+        counts[edge.to_node] = index + 1
+        migrated.append(
+            SerializedEdge(edge.from_node, edge.from_port, edge.to_node, port)
+        )
+    return migrated
+
+
+def _migrate_crop_roi_nodes(
+    nodes: list[SerializedNode],
+    edges: list[SerializedEdge],
+) -> tuple[list[SerializedNode], list[SerializedEdge]]:
+    """Split legacy CropRoiNode graphs into Crop + ROI modules."""
+    if not any(node.type == "CropRoiNode" for node in nodes):
+        return nodes, edges
+
+    nodes_by_id = {node.id: node for node in nodes}
+    migrated_nodes: list[SerializedNode] = []
+    migrated_edges: list[SerializedEdge] = []
+    roi_ids_by_crop: dict[str, str] = {}
+
+    for node in nodes:
+        if node.type != "CropRoiNode":
+            migrated_nodes.append(node)
+            continue
+
+        roi_type = normalize_roi_config(node.config).get("roi_type", ROI_RECTANGLE)
+        roi_node_type = ROI_NODE_TYPE_BY_KIND.get(str(roi_type), "RoiRectangleNode")
+        roi_id = f"{node.id}_roi"
+        while roi_id in nodes_by_id or any(item.id == roi_id for item in migrated_nodes):
+            roi_id = f"{roi_id}_roi"
+        roi_ids_by_crop[node.id] = roi_id
+
+        migrated_nodes.append(
+            SerializedNode(node.id, "CropNode", node.x, node.y, {})
+        )
+        migrated_nodes.append(
+            SerializedNode(
+                roi_id,
+                roi_node_type,
+                node.x - 220.0,
+                node.y,
+                dict(node.config),
+            )
+        )
+
+    for edge in edges:
+        crop_node = nodes_by_id.get(edge.to_node)
+        from_crop = nodes_by_id.get(edge.from_node)
+        if crop_node is not None and crop_node.type == "CropRoiNode":
+            roi_id = roi_ids_by_crop[crop_node.id]
+            if edge.to_port == "image":
+                migrated_edges.append(
+                    SerializedEdge(edge.from_node, edge.from_port, edge.to_node, "image")
+                )
+                migrated_edges.append(
+                    SerializedEdge(edge.from_node, edge.from_port, roi_id, "image")
+                )
+                continue
+        if from_crop is not None and from_crop.type == "CropRoiNode":
+            migrated_edges.append(
+                SerializedEdge(edge.from_node, "image", edge.to_node, edge.to_port)
+            )
+            continue
+        migrated_edges.append(edge)
+
+    for crop_id, roi_id in roi_ids_by_crop.items():
+        migrated_edges.append(SerializedEdge(roi_id, "roi", crop_id, "roi"))
+
+    return migrated_nodes, migrated_edges
 
 
 def document_to_dict(doc: PipelineDocument) -> dict[str, Any]:
@@ -199,6 +354,21 @@ def document_to_dict(doc: PipelineDocument) -> dict[str, Any]:
     }
 
 
+def _migrate_legacy_image_ports(edges: list[SerializedEdge]) -> list[SerializedEdge]:
+    """Rewrite deprecated roi_image port names to image."""
+    migrated: list[SerializedEdge] = []
+    for edge in edges:
+        migrated.append(
+            SerializedEdge(
+                from_node=edge.from_node,
+                from_port="image" if edge.from_port == "roi_image" else edge.from_port,
+                to_node=edge.to_node,
+                to_port="image" if edge.to_port == "roi_image" else edge.to_port,
+            )
+        )
+    return migrated
+
+
 def document_from_dict(data: dict[str, Any]) -> PipelineDocument:
     version = int(data.get("version", PIPELINE_VERSION))
     nodes = [
@@ -222,22 +392,26 @@ def document_from_dict(data: dict[str, Any]) -> PipelineDocument:
             normalize_object_detection_config(node.config)
         if node.type == "TemplateMatchNode":
             normalize_template_match_config(node.config)
-    edges = [
-        SerializedEdge(
-            from_node=str(item["from_node"]),
-            from_port=str(item["from_port"]),
-            to_node=str(item["to_node"]),
-            to_port=str(item["to_port"]),
-        )
-        for item in data.get("edges", [])
-    ]
+    edges = _migrate_legacy_image_ports(
+        [
+            SerializedEdge(
+                from_node=str(item["from_node"]),
+                from_port=str(item["from_port"]),
+                to_node=str(item["to_node"]),
+                to_port=str(item["to_port"]),
+            )
+            for item in data.get("edges", [])
+        ]
+    )
+    edges = _migrate_combine_input_edges(nodes, edges)
+    nodes, edges = _migrate_crop_roi_nodes(nodes, edges)
     return PipelineDocument(version=version, nodes=nodes, edges=edges)
 
 
 def build_runtime_node(
     node: SerializedNode,
     *,
-    source_image: Optional[np.ndarray] = None,
+    source_image: np.ndarray | None = None,
     source_images: dict[str, np.ndarray] | None = None,
     loaded_tools: dict[str, LoadedTool] | None = None,
 ) -> Node:
@@ -258,8 +432,26 @@ def build_runtime_node(
                 f"SourceImageNode {node.id!r} has no resolved source image"
             )
         return SourceImageNode(node.id, image)
+    if node.type == "CropNode":
+        return CropNode(node.id)
+    if node.type == "RoiRectangleNode":
+        return RoiRectangleNode(node.id, _roi_config_from_dict(node.type, config))
+    if node.type == "RoiCircleNode":
+        return RoiCircleNode(node.id, _roi_config_from_dict(node.type, config))
+    if node.type == "RoiFreehandNode":
+        return RoiFreehandNode(node.id, _roi_config_from_dict(node.type, config))
+    if node.type == "RoiCombineNode":
+        return RoiCombineNode(
+            node.id,
+            mode=str(config.get("mode", "intersection")),
+        )
     if node.type == "CropRoiNode":
-        return CropRoiNode(node.id, _norm_rect_from_config(config))
+        roi_type = normalize_roi_config(config).get("roi_type", ROI_RECTANGLE)
+        if roi_type == ROI_CIRCLE:
+            return RoiCircleNode(node.id, _roi_config_from_dict("RoiCircleNode", config))
+        if roi_type == ROI_FREEHAND:
+            return RoiFreehandNode(node.id, _roi_config_from_dict("RoiFreehandNode", config))
+        return RoiRectangleNode(node.id, _roi_config_from_dict("RoiRectangleNode", config))
     if node.type == "ToolInferenceNode":
         loaded = loaded_tools.get(node.id)
         if loaded is None:
@@ -275,8 +467,78 @@ def build_runtime_node(
             nominal=float(config.get("nominal", 0.0)),
             tolerance=float(config.get("tolerance", 1.0)),
         )
+    if node.type == "CountVerdictNode":
+        return CountVerdictNode(
+            node.id,
+            expected=int(config.get("expected", 1)),
+            mode=str(config.get("mode", "min")),
+            max_expected=int(config.get("max_expected", 1)),
+        )
     if node.type == "CombineNode":
-        return CombineNode(node.id, str(config.get("mode", "any_defect")))
+        return CombineNode(node.id, str(config.get("mode", "all_pass")))
+    if node.type == "CalibrationConstantNode":
+        return CalibrationConstantNode(node.id, float(config.get("mm_per_px", 1.0)))
+    if node.type == "CalibrateMeasurementNode":
+        return CalibrateMeasurementNode(node.id)
+    if node.type == "TextReadNode":
+        return TextReadNode(node.id, mode=str(config.get("mode", "auto")))
+    # Dedicated single-purpose text-read modules: same engine, fixed mode.
+    if node.type == "BarcodeReadNode":
+        return TextReadNode(node.id, mode="barcode", name="Barcode Read")
+    if node.type == "QrCodeReadNode":
+        return TextReadNode(node.id, mode="qrcode", name="QR Code Read")
+    if node.type == "OcrReadNode":
+        return TextReadNode(node.id, mode="ocr", name="Printed Text (OCR)")
+    if node.type == "TextMatchVerdictNode":
+        return TextMatchVerdictNode(
+            node.id,
+            pattern=str(config.get("pattern", "")),
+            match_mode=str(config.get("match_mode", "any")),
+        )
+    if node.type == "TextOutputNode":
+        return TextOutputNode(node.id)
+    if node.type == "BlurNode":
+        return BlurNode(node.id, method=str(config.get("method", "gaussian")), ksize=int(config.get("ksize", 3)))
+    if node.type == "MorphologyNode":
+        return MorphologyNode(
+            node.id, op=str(config.get("op", "open")),
+            ksize=int(config.get("ksize", 3)), iterations=int(config.get("iterations", 1)),
+        )
+    if node.type == "ThresholdImageNode":
+        return ThresholdImageNode(
+            node.id, method=str(config.get("method", "binary")),
+            thresh=float(config.get("thresh", 127.0)), maxval=float(config.get("maxval", 255.0)),
+            block_size=int(config.get("block_size", 11)), c=float(config.get("c", 2.0)),
+        )
+    if node.type == "ContrastNode":
+        return ContrastNode(
+            node.id, mode=str(config.get("mode", "linear")),
+            alpha=float(config.get("alpha", 1.0)), beta=float(config.get("beta", 0.0)),
+            gamma=float(config.get("gamma", 1.0)), clip_limit=float(config.get("clip_limit", 2.0)),
+            tile=int(config.get("tile", 8)),
+        )
+    if node.type in ("ColorThresholdNode", "ColorPresenceNode"):
+        cls = ColorThresholdNode if node.type == "ColorThresholdNode" else ColorPresenceNode
+        return cls(
+            node.id,
+            h_low=int(config.get("h_low", 0)), s_low=int(config.get("s_low", 0)), v_low=int(config.get("v_low", 0)),
+            h_high=int(config.get("h_high", 179)), s_high=int(config.get("s_high", 255)), v_high=int(config.get("v_high", 255)),
+        )
+    if node.type == "CircleFitNode":
+        return CircleFitNode(
+            node.id, dp=float(config.get("dp", 1.2)), min_dist_frac=float(config.get("min_dist_frac", 0.25)),
+            param1=float(config.get("param1", 100.0)), param2=float(config.get("param2", 30.0)),
+            min_radius_frac=float(config.get("min_radius_frac", 0.05)),
+            max_radius_frac=float(config.get("max_radius_frac", 0.5)),
+        )
+    if node.type == "MathNode":
+        return MathNode(node.id, op=str(config.get("op", "add")))
+    if node.type == "FixtureNode":
+        return FixtureNode(
+            node.id, ref_x=float(config.get("ref_x", 0.5)), ref_y=float(config.get("ref_y", 0.5)),
+            ref_angle_deg=float(config.get("ref_angle_deg", 0.0)),
+            correct_rotation=bool(config.get("correct_rotation", True)),
+        )
     if node.type == "ConstantThresholdNode":
         return ConstantThresholdNode(node.id, float(config["threshold"]))
     if node.type == "ScoreOutputNode":
@@ -289,6 +551,8 @@ def build_runtime_node(
         return CaliperMeasurementOutputNode(node.id)
     if node.type == "PoseOutputNode":
         return PoseOutputNode(node.id)
+    if node.type == "DisplayOutputNode":
+        return DisplayOutputNode(node.id)
     if node.type == "BlobDetectNode":
         return BlobDetectNode(
             node.id,
@@ -397,13 +661,28 @@ def build_runtime_node(
                 int(value) for value in (config.get("class_allowlist") or [])
             ],
         )
+    if node.type == "ImageClassifyNode":
+        preset = str(config.get("preset", "")).strip()
+        if not preset:
+            raise PipelineGraphError(
+                f"ImageClassifyNode {node.id!r} requires a trained classify model preset"
+            )
+        loaded = load_tool(
+            OBJECT_DETECTION_TOOL,
+            ToolLoadContext(preset=preset, config=dict(config)),
+        )
+        if not isinstance(loaded, ObjectDetectionLoadedTool):
+            raise PipelineGraphError(
+                f"ImageClassifyNode {node.id!r}: tool load returned unexpected type"
+            )
+        return ImageClassifyNode(node.id, classifier=loaded, preset=preset)
     raise PipelineGraphError(f"Unsupported node type: {node.type!r}")
 
 
 def build_runtime_graph(
     doc: PipelineDocument,
     *,
-    source_image: Optional[np.ndarray] = None,
+    source_image: np.ndarray | None = None,
     source_images: dict[str, np.ndarray] | None = None,
     loaded_tools: dict[str, LoadedTool] | None = None,
 ) -> PipelineGraph:
@@ -433,11 +712,60 @@ def node_config_from_runtime(node: Node) -> dict[str, Any]:
         return {"threshold": node.threshold}
     if isinstance(node, ToleranceVerdictNode):
         return {"nominal": node.nominal, "tolerance": node.tolerance}
+    if isinstance(node, CountVerdictNode):
+        return {
+            "expected": node.expected,
+            "mode": node.mode,
+            "max_expected": node.max_expected,
+        }
     if isinstance(node, ConstantThresholdNode):
         return {"threshold": node.threshold}
-    if isinstance(node, CropRoiNode):
-        roi = node.roi
-        return {"x": roi.x, "y": roi.y, "width": roi.width, "height": roi.height}
+    if isinstance(node, CalibrationConstantNode):
+        return {"mm_per_px": node.mm_per_px}
+    if isinstance(node, CalibrateMeasurementNode):
+        return {}
+    if isinstance(node, TextReadNode):
+        return {"mode": node.mode}
+    if isinstance(node, TextMatchVerdictNode):
+        return {"pattern": node.pattern, "match_mode": node.match_mode}
+    if isinstance(node, BlurNode):
+        return {"method": node.method, "ksize": node.ksize}
+    if isinstance(node, MorphologyNode):
+        return {"op": node.op, "ksize": node.ksize, "iterations": node.iterations}
+    if isinstance(node, ThresholdImageNode):
+        return {
+            "method": node.method, "thresh": node.thresh, "maxval": node.maxval,
+            "block_size": node.block_size, "c": node.c,
+        }
+    if isinstance(node, ContrastNode):
+        return {
+            "mode": node.mode, "alpha": node.alpha, "beta": node.beta,
+            "gamma": node.gamma, "clip_limit": node.clip_limit, "tile": node.tile,
+        }
+    if isinstance(node, (ColorThresholdNode, ColorPresenceNode)):
+        return {
+            "h_low": node.h_low, "s_low": node.s_low, "v_low": node.v_low,
+            "h_high": node.h_high, "s_high": node.s_high, "v_high": node.v_high,
+        }
+    if isinstance(node, CircleFitNode):
+        return {
+            "dp": node.dp, "min_dist_frac": node.min_dist_frac, "param1": node.param1,
+            "param2": node.param2, "min_radius_frac": node.min_radius_frac,
+            "max_radius_frac": node.max_radius_frac,
+        }
+    if isinstance(node, MathNode):
+        return {"op": node.op}
+    if isinstance(node, FixtureNode):
+        return {
+            "ref_x": node.ref_x, "ref_y": node.ref_y,
+            "ref_angle_deg": node.ref_angle_deg, "correct_rotation": node.correct_rotation,
+        }
+    if isinstance(node, CropNode):
+        return {}
+    if isinstance(node, (RoiRectangleNode, RoiCircleNode, RoiFreehandNode)):
+        return dict(node.roi_config)
+    if isinstance(node, RoiCombineNode):
+        return {"mode": node.mode}
     if isinstance(node, CombineNode):
         return {"mode": node.mode}
     if isinstance(node, BlobDetectNode):

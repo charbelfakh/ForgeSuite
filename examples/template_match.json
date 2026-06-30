@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\template_scene.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "match",
+      "type": "TemplateMatchNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "template_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\template_patch.png",
+        "template_image_b64": "",
+        "detector": "orb",
+        "ratio_threshold": 0.75,
+        "min_inliers": 4,
+        "max_matches": 10,
+        "orb_nfeatures": 2000,
+        "orb_scale_factor": 1.2,
+        "orb_nlevels": 8,
+        "orb_edge_threshold": 31,
+        "orb_first_level": 0,
+        "orb_wta_k": 2,
+        "orb_score_type": 0,
+        "orb_patch_size": 31,
+        "orb_fast_threshold": 20
+      }
+    },
+    {
+      "id": "count",
+      "type": "CountVerdictNode",
+      "x": 600.0,
+      "y": 200.0,
+      "config": {
+        "expected": 1,
+        "mode": "min",
+        "max_expected": 1
+      }
+    },
+    {
+      "id": "pose",
+      "type": "PoseOutputNode",
+      "x": 600.0,
+      "y": 40.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "match",
+      "to_port": "image"
+    },
+    {
+      "from_node": "match",
+      "from_port": "count",
+      "to_node": "count",
+      "to_port": "count"
+    },
+    {
+      "from_node": "match",
+      "from_port": "pose",
+      "to_node": "pose",
+      "to_port": "pose"
+    }
+  ]
+}

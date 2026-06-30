@@ -90,6 +90,11 @@ def scan_band_to_norm_rect(
 
 
 def scan_band_from_config(config: dict[str, object], *, prefix: str = "") -> CaliperScanBand:
+    """Build a CaliperScanBand from a node config dict.
+
+    *prefix* is ``"r2_"`` for the second scan region of a two-line angle node;
+    the second region uses ``r2_x1/y1/x2/y2`` keys and a different default geometry.
+    """
     if prefix == "r2_":
         return CaliperScanBand(
             x1=float(config.get("r2_x1", 0.2)),

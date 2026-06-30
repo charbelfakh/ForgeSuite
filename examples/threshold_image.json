@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\lowcontrast.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "thresh",
+      "type": "ThresholdImageNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "method": "otsu",
+        "thresh": 127.0,
+        "maxval": 255.0,
+        "block_size": 11,
+        "c": 2.0
+      }
+    },
+    {
+      "id": "display",
+      "type": "DisplayOutputNode",
+      "x": 600.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "thresh",
+      "to_port": "image"
+    },
+    {
+      "from_node": "thresh",
+      "from_port": "image",
+      "to_node": "display",
+      "to_port": "value"
+    }
+  ]
+}

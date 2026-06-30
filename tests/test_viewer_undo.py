@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from viewer_geometry import NormRect
-from viewer_undo import RoiUndoStack
+from core.viewer_geometry import NormRect
+from core.viewer_undo import RoiUndoStack
 
 
 def _rect(x: float, y: float, w: float, h: float) -> NormRect:

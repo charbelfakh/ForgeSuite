@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from viewer_geometry import NormRect, norm_rects_to_tuples, tuples_to_norm_rects
+from core.viewer_geometry import NormRect, norm_rects_to_tuples, tuples_to_norm_rects
 
 
 class RoiUndoStack:

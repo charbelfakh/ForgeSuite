@@ -10,7 +10,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QImage, QKeySequence, QPainter, QPen, QPolygonF, QShortcut
 from PySide6.QtWidgets import QWidget
 
-from viewer_geometry import ViewTransform
+from core.viewer_geometry import ViewTransform
 from ui.image_viewer import np_bgr_to_qimage
 from ui.theme import (
     VIEWER_BG,

@@ -64,7 +64,7 @@ def test_palette_registers_object_detect_node():
     section_titles = [title for title, _node_types in PALETTE_SECTIONS]
     assert "Object Detection" in section_titles
     od_nodes = next(nodes for title, nodes in PALETTE_SECTIONS if title == "Object Detection")
-    assert od_nodes == ["ObjectDetectNode"]
+    assert od_nodes == ["ObjectDetectNode", "ImageClassifyNode"]
 
 
 def test_detection_list_port_color_is_distinct(qapp):

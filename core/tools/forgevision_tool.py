@@ -7,7 +7,6 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
 
 import cv2
 import numpy as np
@@ -115,7 +114,7 @@ class ForgeVisionAdapter:
 @dataclass
 class ForgeVisionLoadedTool:
     image_size: int
-    default_threshold: Optional[float]
+    default_threshold: float | None
     _adapter: ForgeVisionAdapter
 
     def infer(self, roi_bgr: np.ndarray) -> tuple[float, np.ndarray]:
@@ -143,6 +142,13 @@ class ForgeVisionTool:
             raise FileNotFoundError(
                 f"No trained model for preset {preset!r}. "
                 "Train a model in the Models tab first."
+            )
+        from core.models.presets import ANOMALY_DETECTION_MODULE
+
+        if record.category != ANOMALY_DETECTION_MODULE:
+            raise ValueError(
+                f"Preset {preset!r} is not an anomaly-detection model "
+                f"(category={record.category!r})."
             )
         weights_path = Path(record.weights_path)
         if not weights_path.is_file():

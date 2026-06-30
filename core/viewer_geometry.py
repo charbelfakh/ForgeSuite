@@ -5,13 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional
 
-
-@dataclass(frozen=True)
-class NormRect:
-    x: float
-    y: float
-    width: float
-    height: float
+from core import NormRect
 
 
 @dataclass(frozen=True)

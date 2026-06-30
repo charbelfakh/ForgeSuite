@@ -341,7 +341,7 @@ def prepare_template(
         gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
 
     resolved_orb = orb_params if detector == "orb" else None
-    if detector == "orb" and resolved_orb is None:
+    if detector == "orb" and orb_params is None:
         resolved_orb = default_orb_params()
 
     feature_detector = _create_detector(detector, resolved_orb)

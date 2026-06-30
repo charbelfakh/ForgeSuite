@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\disc.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "circle",
+      "type": "CircleFitNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "dp": 1.2,
+        "min_dist_frac": 0.25,
+        "param1": 100.0,
+        "param2": 30.0,
+        "min_radius_frac": 0.1,
+        "max_radius_frac": 0.6
+      }
+    },
+    {
+      "id": "out",
+      "type": "CaliperMeasurementOutputNode",
+      "x": 600.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "circle",
+      "to_port": "image"
+    },
+    {
+      "from_node": "circle",
+      "from_port": "measurement",
+      "to_node": "out",
+      "to_port": "measurement"
+    }
+  ]
+}

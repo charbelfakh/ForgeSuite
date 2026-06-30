@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\gauge.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "caliper",
+      "type": "CaliperPositionNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "x1": 0.1,
+        "y1": 0.5,
+        "x2": 0.9,
+        "y2": 0.5,
+        "band_width": 11,
+        "edge_select": "first",
+        "polarity": "any",
+        "min_strength": 10.0
+      }
+    },
+    {
+      "id": "out",
+      "type": "CaliperMeasurementOutputNode",
+      "x": 600.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "caliper",
+      "to_port": "image"
+    },
+    {
+      "from_node": "caliper",
+      "from_port": "measurement",
+      "to_node": "out",
+      "to_port": "measurement"
+    }
+  ]
+}

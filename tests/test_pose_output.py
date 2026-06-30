@@ -21,6 +21,7 @@ def test_palette_sections_include_outputs_group():
     assert "Outputs" in section_titles
     outputs = next(nodes for title, nodes in PALETTE_SECTIONS if title == "Outputs")
     assert outputs == [
+        "DisplayOutputNode",
         "ScoreOutputNode",
         "HeatmapOutputNode",
         "BlobOverlayOutputNode",

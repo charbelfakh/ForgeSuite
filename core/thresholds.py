@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 
-def parse_threshold(data: dict, category: str, method_name: str) -> Optional[float]:
+def parse_threshold(data: dict, category: str, method_name: str) -> float | None:
     """Parse threshold from ForgeVision thresholds.json schema."""
     from core.models.modules import forgevision_method, normalize_method_id, normalize_module_id
 
@@ -48,7 +48,7 @@ def parse_threshold(data: dict, category: str, method_name: str) -> Optional[flo
 
 def load_threshold_from_files(
     candidates: list[Path], category: str, method_name: str
-) -> Optional[float]:
+) -> float | None:
     for path in candidates:
         try:
             if not path.exists():
@@ -57,7 +57,7 @@ def load_threshold_from_files(
             threshold = parse_threshold(data, category, method_name)
             if threshold is not None:
                 return threshold
-        except Exception:
+        except (OSError, json.JSONDecodeError, ValueError, KeyError):
             continue
     return None
 

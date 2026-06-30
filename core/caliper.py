@@ -40,8 +40,19 @@ class PositionMeasurementGeometry:
     edge_point: tuple[float, float]
 
 
+@dataclass(frozen=True)
+class CircleMeasurementGeometry:
+    """Geometry backing a fitted-circle measurement, in image pixel coordinates."""
+
+    center: tuple[float, float]
+    radius: float
+
+
 MeasurementGeometry = (
-    DistanceMeasurementGeometry | AngleMeasurementGeometry | PositionMeasurementGeometry
+    DistanceMeasurementGeometry
+    | AngleMeasurementGeometry
+    | PositionMeasurementGeometry
+    | CircleMeasurementGeometry
 )
 
 
@@ -56,12 +67,53 @@ class Measurement:
 
 
 @dataclass(frozen=True)
+class Calibration:
+    """Linear pixel→millimetre calibration (isotropic).
+
+    ``mm_per_px`` is the physical size of one pixel. Distance/position measurements
+    multiply by this factor; angles are scale-invariant and pass through unchanged.
+    """
+
+    mm_per_px: float
+
+    def to_mm(self, value_px: float) -> float:
+        return float(value_px) * float(self.mm_per_px)
+
+
+def calibrate_measurement(measurement: Measurement, calibration: Calibration) -> Measurement:
+    """Return a copy of *measurement* converted to millimetres where meaningful.
+
+    ``distance`` and ``position`` are scaled to ``mm``; ``angle`` (deg) is returned
+    unchanged. Geometry (pixel coordinates) is preserved for overlay drawing.
+    """
+    if measurement.measure_type in ("distance", "position", "diameter", "radius"):
+        return Measurement(
+            measure_type=measurement.measure_type,
+            value=calibration.to_mm(measurement.value),
+            unit="mm",
+            geometry=measurement.geometry,
+        )
+    return measurement
+
+
+@dataclass(frozen=True)
 class ProfileEdge:
-    """One detected 1D edge in a sampled intensity profile."""
+    """One detected 1D edge in a sampled intensity profile.
+
+    ``position`` is the integer (pixel-resolution) peak index. ``subpixel_position``
+    is an optional refined float location along the profile; when ``None`` the edge
+    is at integer resolution.
+    """
 
     position: int
     polarity: int  # +1 rising, -1 falling
     strength: float
+    subpixel_position: float | None = None
+
+    @property
+    def scan_position(self) -> float:
+        """Refined position when available, else the integer peak position."""
+        return float(self.subpixel_position) if self.subpixel_position is not None else float(self.position)
 
 
 @dataclass(frozen=True)
@@ -112,6 +164,62 @@ def default_edge_finder(profile_1d: np.ndarray) -> list[ProfileEdge]:
         elif value < 0.0 and value <= prev_value and value < next_value:
             edges.append(ProfileEdge(position=index + 1, polarity=-1, strength=abs(value)))
     return edges
+
+
+def _parabolic_peak_offset(g_prev: float, g_at: float, g_next: float) -> float:
+    """Sub-sample offset of a peak from a 3-point parabola fit, clamped to [-0.5, 0.5].
+
+    Uses the magnitudes of the gradient at (i-1, i, i+1). Returns 0.0 when the
+    curvature is degenerate (flat or non-peaked).
+    """
+    denom = (g_prev - 2.0 * g_at + g_next)
+    if abs(denom) < 1e-12:
+        return 0.0
+    offset = 0.5 * (g_prev - g_next) / denom
+    if offset > 0.5:
+        return 0.5
+    if offset < -0.5:
+        return -0.5
+    return float(offset)
+
+
+def subpixel_edge_finder(profile_1d: np.ndarray) -> list[ProfileEdge]:
+    """Like :func:`default_edge_finder` but refines each peak to sub-pixel position.
+
+    Parabolic interpolation around the gradient magnitude peak yields a fractional
+    offset added to the integer position. Same ``EdgeFinder`` signature, so it can
+    be swapped in wherever the default finder is used.
+    """
+    profile = np.asarray(profile_1d, dtype=np.float32).reshape(-1)
+    edges = default_edge_finder(profile)
+    if not edges:
+        return edges
+    grad = np.diff(profile)
+    refined: list[ProfileEdge] = []
+    for edge in edges:
+        # edge.position is index+1 in profile space; gradient peak sits at index = position-1.
+        gi = edge.position - 1
+        if 1 <= gi < grad.size - 1:
+            offset = _parabolic_peak_offset(
+                abs(float(grad[gi - 1])),
+                abs(float(grad[gi])),
+                abs(float(grad[gi + 1])),
+            )
+        else:
+            offset = 0.0
+        # grad[i] is the finite difference centred at profile coord i+0.5, but the
+        # integer finder labels the peak as i+1. Subtract the half-pixel convention
+        # bias so the refined position sits on the true edge. (This cancels in the
+        # distance between two edges, so the pixel path is unaffected.)
+        refined.append(
+            ProfileEdge(
+                position=edge.position,
+                polarity=edge.polarity,
+                strength=edge.strength,
+                subpixel_position=float(edge.position) - 0.5 + offset,
+            )
+        )
+    return refined
 
 
 def _scan_line_from_region(region: ScanRegion) -> ScanLine:
@@ -194,9 +302,20 @@ def _select_edge_pair(
     return ordered[0], ordered[-1]
 
 
-def _point_on_scan(xs: np.ndarray, ys: np.ndarray, position: int) -> tuple[float, float]:
-    index = int(np.clip(position, 0, max(0, len(xs) - 1)))
-    return float(xs[index]), float(ys[index])
+def _point_on_scan(xs: np.ndarray, ys: np.ndarray, position: float) -> tuple[float, float]:
+    """Point along the sampled scan at *position*.
+
+    Integer positions index directly (pixel resolution); fractional positions are
+    linearly interpolated between neighbouring samples (sub-pixel resolution).
+    """
+    last = max(0, len(xs) - 1)
+    clamped = float(np.clip(position, 0.0, float(last)))
+    low = int(math.floor(clamped))
+    high = min(low + 1, last)
+    frac = clamped - low
+    x = float(xs[low]) * (1.0 - frac) + float(xs[high]) * frac
+    y = float(ys[low]) * (1.0 - frac) + float(ys[high]) * frac
+    return x, y
 
 
 def _prepare_scan_edges(
@@ -254,19 +373,25 @@ def measure_distance(
     polarity: Literal["any", "rising", "falling"] = "any",
     min_strength: float = 10.0,
     edge_finder: EdgeFinder = default_edge_finder,
+    subpixel: bool = False,
 ) -> Measurement | None:
     """
     Measure pixel distance between two selected edges along a scan profile.
 
-    Returns ``None`` when fewer than two qualifying edges exist.
+    Returns ``None`` when fewer than two qualifying edges exist. When ``subpixel``
+    is True (and the default edge finder is in use), edges are refined to sub-pixel
+    resolution via parabolic interpolation; pixel resolution is the default.
     """
+    finder = edge_finder
+    if subpixel and edge_finder is default_edge_finder:
+        finder = subpixel_edge_finder
     prepared = _prepare_scan_edges(
         bgr,
         scan_line=scan_line,
         scan_region=scan_region,
         polarity=polarity,
         min_strength=min_strength,
-        edge_finder=edge_finder,
+        edge_finder=finder,
     )
     if prepared is None:
         return None
@@ -277,8 +402,8 @@ def measure_distance(
         return None
 
     left, right = pair
-    p1 = _point_on_scan(xs, ys, left.position)
-    p2 = _point_on_scan(xs, ys, right.position)
+    p1 = _point_on_scan(xs, ys, left.scan_position if subpixel else left.position)
+    p2 = _point_on_scan(xs, ys, right.scan_position if subpixel else right.position)
     distance_px = float(np.hypot(p2[0] - p1[0], p2[1] - p1[1]))
     return Measurement(
         measure_type="distance",
@@ -302,21 +427,26 @@ def measure_position(
     polarity: Literal["any", "rising", "falling"] = "any",
     min_strength: float = 10.0,
     edge_finder: EdgeFinder = default_edge_finder,
+    subpixel: bool = False,
 ) -> Measurement | None:
     """
     Measure one edge location along a scan profile.
 
     The returned value is the pixel distance from ``scan_start`` to the selected
     edge point (origin = scan start, 0 px). Returns ``None`` when no qualifying
-    edge exists.
+    edge exists. When ``subpixel`` is True (with the default edge finder), the edge
+    point is refined to sub-pixel resolution; pixel resolution is the default.
     """
+    finder = edge_finder
+    if subpixel and edge_finder is default_edge_finder:
+        finder = subpixel_edge_finder
     prepared = _prepare_scan_edges(
         bgr,
         scan_line=scan_line,
         scan_region=scan_region,
         polarity=polarity,
         min_strength=min_strength,
-        edge_finder=edge_finder,
+        edge_finder=finder,
     )
     if prepared is None:
         return None
@@ -326,7 +456,7 @@ def measure_position(
     if edge is None:
         return None
 
-    edge_point = _point_on_scan(xs, ys, edge.position)
+    edge_point = _point_on_scan(xs, ys, edge.scan_position if subpixel else edge.position)
     position_px = float(
         np.hypot(
             edge_point[0] - float(line.start[0]),

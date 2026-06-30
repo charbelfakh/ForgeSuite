@@ -47,6 +47,14 @@ def _wide_left_part_image() -> np.ndarray:
     return image
 
 
+def _wide_right_part_image() -> np.ndarray:
+    """Horizontal part: narrower at the left end, wider at the right (head on right)."""
+    image = np.zeros((200, 200, 3), dtype=np.uint8)
+    cv2.rectangle(image, (35, 80), (105, 120), (255, 255, 255), thickness=-1)
+    cv2.rectangle(image, (105, 60), (165, 140), (255, 255, 255), thickness=-1)
+    return image
+
+
 def _uniform_bar_image() -> np.ndarray:
     image = np.zeros((200, 200, 3), dtype=np.uint8)
     cv2.rectangle(image, (40, 85), (160, 115), (255, 255, 255), thickness=-1)
@@ -63,6 +71,40 @@ def test_width_heuristic_resolver_points_from_wide_end_to_narrow_end():
     assert angle is not None
     assert 0.0 <= angle < 360.0
     assert angle == pytest.approx(0.0, abs=25.0)
+
+
+def test_width_heuristic_resolver_points_from_wide_right_end_flips_heading():
+    """Wide end on the +x side → heading flips by 180° (head -> tip points to -x)."""
+    image = _wide_right_part_image()
+    detection = _obb_detection(cx=100.0, cy=100.0, width_px=130.0, height_px=80.0, angle_deg=0.0)
+    resolver = WidthHeuristicResolver()
+
+    angle = resolver.resolve(image, detection)
+
+    assert angle is not None
+    assert 0.0 <= angle < 360.0
+    # Opposite end from _wide_left_part_image: this must resolve near 180°, not 0°.
+    assert angle == pytest.approx(180.0, abs=25.0)
+
+
+def test_width_heuristic_resolver_honors_custom_mask_fn_seam():
+    """The mask_fn seam is the documented extension point; a custom mask drives the result."""
+    image = _wide_right_part_image()
+    detection = _obb_detection(cx=100.0, cy=100.0, width_px=130.0, height_px=80.0, angle_deg=0.0)
+    calls: list[tuple[int, int]] = []
+
+    def tracking_mask(gray: np.ndarray) -> np.ndarray:
+        calls.append(gray.shape[:2])
+        # Reuse the default segmentation; assert only that the seam is invoked.
+        from core.tools.direction_resolver import foreground_mask_from_gray
+
+        return foreground_mask_from_gray(gray)
+
+    resolver = WidthHeuristicResolver(mask_fn=tracking_mask)
+    angle = resolver.resolve(image, detection)
+
+    assert calls, "custom mask_fn was never called — seam not wired"
+    assert angle == pytest.approx(180.0, abs=25.0)
 
 
 def test_width_heuristic_resolver_returns_none_for_symmetric_part():

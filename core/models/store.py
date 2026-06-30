@@ -34,6 +34,22 @@ def _record_to_dict(record: ModelRecord) -> dict:
     }
 
 
+def _migrate_metrics(metrics: dict, *, category: str, method: str) -> dict:
+    """Scrub legacy ``category``/``method`` leftovers inside a metrics block.
+
+    Older manifests stored MVTec-era values (e.g. ``category: bottle``,
+    ``method: patchcore``) inside the metrics dict. Those keys, when present,
+    are realigned with the record's normalized fields so metrics no longer
+    contradict the top-level record. Numeric metrics are untouched.
+    """
+    cleaned = dict(metrics)
+    if "category" in cleaned:
+        cleaned["category"] = category
+    if "method" in cleaned:
+        cleaned["method"] = method
+    return cleaned
+
+
 def _record_from_dict(data: dict) -> ModelRecord:
     category, method = normalize_record_fields(
         category=str(data["category"]),
@@ -55,7 +71,9 @@ def _record_from_dict(data: dict) -> ModelRecord:
             None if data.get("source_data_path") in (None, "") else str(data["source_data_path"])
         ),
         params=dict(data.get("params") or {}),
-        metrics=dict(data.get("metrics") or {}),
+        metrics=_migrate_metrics(
+            dict(data.get("metrics") or {}), category=category, method=method
+        ),
         classes=[str(name) for name in (data.get("classes") or [])],
         is_active=bool(data.get("is_active", False)),
         task=task,
@@ -106,6 +124,8 @@ class ModelStore:
                 migrated = True
             record = _record_from_dict(item)
             if raw_category != record.category or raw_method != record.method:
+                migrated = True
+            if dict(item.get("metrics") or {}) != record.metrics:
                 migrated = True
             self._records[record.id] = record
         if migrated:

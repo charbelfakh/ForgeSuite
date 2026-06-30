@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from viewer_geometry import (
+from core.viewer_geometry import (
     NormRect,
     ViewTransform,
     delete_roi_at_index,

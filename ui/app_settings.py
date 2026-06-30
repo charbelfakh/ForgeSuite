@@ -24,6 +24,7 @@ class AppSettings:
     KEY_PRESET = "ui/preset"
     KEY_THRESHOLD = "ui/threshold"
     KEY_GEOMETRY = "ui/geometry"
+    KEY_PIPELINE_RUN_DELAY_MS = "ui/pipeline_run_delay_ms"
 
     def __init__(self, settings: QSettings | None = None):
         self._settings = settings or create_settings()
@@ -58,6 +59,16 @@ class AppSettings:
 
     def set_threshold(self, threshold: float) -> None:
         self._settings.setValue(self.KEY_THRESHOLD, threshold)
+
+    def get_pipeline_run_delay_ms(self) -> int:
+        value = self._settings.value(self.KEY_PIPELINE_RUN_DELAY_MS, 0)
+        try:
+            return max(0, int(value))
+        except (TypeError, ValueError):
+            return 0
+
+    def set_pipeline_run_delay_ms(self, delay_ms: int) -> None:
+        self._settings.setValue(self.KEY_PIPELINE_RUN_DELAY_MS, max(0, int(delay_ms)))
 
     def save_window(self, window: QMainWindow) -> None:
         self._settings.setValue(self.KEY_GEOMETRY, window.saveGeometry())

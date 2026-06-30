@@ -5,6 +5,15 @@ from __future__ import annotations
 import numpy as np
 
 from core.pipeline.serialization import SerializedEdge, SerializedNode
+from core.pipeline.specs import get_node_spec
+from core.roi import (
+    ROI_COMBINE_NODE,
+    combine_roi_configs,
+    crop_from_roi_config,
+    is_roi_node_type,
+    is_roi_source_node_type,
+    normalize_roi_config,
+)
 
 
 def upstream_node_ids(edges: list[SerializedEdge], start_id: str) -> list[str]:
@@ -43,35 +52,52 @@ def ancestor_node_ids(edges: list[SerializedEdge], target_id: str) -> set[str]:
     return allowed
 
 
-def resolve_crop_source_image(
-    nodes: list[SerializedNode],
+def resolve_wired_roi_config(
+    nodes_by_id: dict[str, SerializedNode],
     edges: list[SerializedEdge],
-    crop_node_id: str,
-    source_images: dict[str, np.ndarray],
-) -> np.ndarray:
-    """Resolve the BGR image wired to a Crop ROI node's image input."""
-    nodes_by_id = {node.id: node for node in nodes}
-    crop_node = nodes_by_id.get(crop_node_id)
-    if crop_node is None or crop_node.type != "CropRoiNode":
-        raise ValueError(f"Unknown Crop ROI node: {crop_node_id!r}")
+    node_id: str,
+    *,
+    _visited: set[str] | None = None,
+) -> dict:
+    """Resolve the ROI config produced by a wired ROI source node."""
+    if _visited is None:
+        _visited = set()
+    if node_id in _visited:
+        raise ValueError(f"Cycle detected while resolving ROI from node {node_id!r}")
+    _visited.add(node_id)
 
-    image_edge = next(
-        (edge for edge in edges if edge.to_node == crop_node_id and edge.to_port == "image"),
-        None,
-    )
-    if image_edge is None:
-        raise ValueError("Connect a Source Image node to the Crop ROI image input first.")
+    node = nodes_by_id.get(node_id)
+    if node is None:
+        raise ValueError(f"Unknown node: {node_id!r}")
 
-    source_node = nodes_by_id.get(image_edge.from_node)
-    if source_node is None or source_node.type != "SourceImageNode":
-        raise ValueError("Crop ROI image input must connect to a Source Image node.")
+    if is_roi_node_type(node.type):
+        return normalize_roi_config(node.config)
 
-    image = source_images.get(source_node.id)
-    if image is None or not isinstance(image, np.ndarray):
-        raise ValueError(
-            f"Could not resolve image from Source Image node {source_node.id!r}."
+    if node.type == ROI_COMBINE_NODE:
+        roi_a_edge = next(
+            (edge for edge in edges if edge.to_node == node_id and edge.to_port == "roi_a"),
+            None,
         )
-    return image
+        roi_b_edge = next(
+            (edge for edge in edges if edge.to_node == node_id and edge.to_port == "roi_b"),
+            None,
+        )
+        if roi_a_edge is None or roi_b_edge is None:
+            raise ValueError(
+                f"ROI Combine node {node_id!r} needs both roi_a and roi_b inputs wired."
+            )
+        roi_a = resolve_wired_roi_config(
+            nodes_by_id, edges, roi_a_edge.from_node, _visited=_visited
+        )
+        roi_b = resolve_wired_roi_config(
+            nodes_by_id, edges, roi_b_edge.from_node, _visited=_visited
+        )
+        mode = str(node.config.get("mode", "intersection"))
+        return combine_roi_configs(roi_a, roi_b, mode=mode)
+
+    raise ValueError(
+        f"Cannot resolve ROI from node {node_id!r} ({node.type})."
+    )
 
 
 def _resolve_image_from_node(
@@ -80,8 +106,6 @@ def _resolve_image_from_node(
     node_id: str,
     source_images: dict[str, np.ndarray],
 ) -> np.ndarray:
-    from core import NormRect, crop_norm
-
     node = nodes_by_id.get(node_id)
     if node is None:
         raise ValueError(f"Unknown node: {node_id!r}")
@@ -94,26 +118,72 @@ def _resolve_image_from_node(
             )
         return image
 
-    if node.type == "CropRoiNode":
+    if node.type == "CropNode":
+        image_edge = next(
+            (edge for edge in edges if edge.to_node == node_id and edge.to_port == "image"),
+            None,
+        )
+        roi_edge = next(
+            (edge for edge in edges if edge.to_node == node_id and edge.to_port == "roi"),
+            None,
+        )
+        if image_edge is None:
+            raise ValueError(f"Crop node {node_id!r} has no wired image input.")
+        if roi_edge is None:
+            raise ValueError(f"Crop node {node_id!r} has no wired ROI input.")
+        parent = _resolve_image_from_node(
+            nodes_by_id, edges, image_edge.from_node, source_images
+        )
+        roi_node = nodes_by_id.get(roi_edge.from_node)
+        if roi_node is None or not is_roi_source_node_type(roi_node.type):
+            raise ValueError(f"Crop node {node_id!r} ROI input must come from an ROI module.")
+        roi_config = resolve_wired_roi_config(nodes_by_id, edges, roi_edge.from_node)
+        return crop_from_roi_config(parent, roi_config)
+
+    # Any image→image node (Fixture, Blur, Morphology, Threshold, Contrast, …)
+    # resolves to the image wired into its own ``image`` input. This lets pickers
+    # (caliper/colour zone) see a base image through transform nodes; the actual
+    # transform is reflected once the pipeline has run (see run-output preference).
+    try:
+        spec = get_node_spec(node.type)
+    except KeyError:
+        spec = {"inputs": {}, "outputs": {}}
+    if "image" in spec.get("inputs", {}) and "image" in spec.get("outputs", {}):
         image_edge = next(
             (edge for edge in edges if edge.to_node == node_id and edge.to_port == "image"),
             None,
         )
         if image_edge is None:
-            raise ValueError(f"Crop ROI node {node_id!r} has no wired image input.")
-        parent = _resolve_image_from_node(
+            raise ValueError(f"{node.type} {node_id!r} has no wired image input.")
+        return _resolve_image_from_node(
             nodes_by_id, edges, image_edge.from_node, source_images
         )
-        roi = NormRect(
-            float(node.config.get("x", 0.1)),
-            float(node.config.get("y", 0.1)),
-            float(node.config.get("width", 0.6)),
-            float(node.config.get("height", 0.6)),
-        )
-        return crop_norm(parent, roi)
 
     raise ValueError(
-        f"Cannot resolve picker image from upstream node {node_id!r} ({node.type})."
+        f"Cannot resolve image from upstream node {node_id!r} ({node.type})."
+    )
+
+
+def resolve_roi_picker_image(
+    nodes: list[SerializedNode],
+    edges: list[SerializedEdge],
+    roi_node_id: str,
+    source_images: dict[str, np.ndarray],
+) -> np.ndarray:
+    """Resolve the source image wired to an ROI node's image input."""
+    nodes_by_id = {node.id: node for node in nodes}
+    roi_node = nodes_by_id.get(roi_node_id)
+    if roi_node is None or not is_roi_node_type(roi_node.type):
+        raise ValueError(f"Unknown ROI node: {roi_node_id!r}")
+
+    image_edge = next(
+        (edge for edge in edges if edge.to_node == roi_node_id and edge.to_port == "image"),
+        None,
+    )
+    if image_edge is None:
+        raise ValueError("Connect an image source to the ROI image input first.")
+    return _resolve_image_from_node(
+        nodes_by_id, edges, image_edge.from_node, source_images
     )
 
 
@@ -123,27 +193,26 @@ def resolve_caliper_picker_image(
     caliper_node_id: str,
     source_images: dict[str, np.ndarray],
 ) -> np.ndarray:
-    """Resolve the BGR image wired to a caliper node's image or roi_image input."""
+    """Resolve the BGR image wired to a caliper node's image input."""
     nodes_by_id = {node.id: node for node in nodes}
     caliper = nodes_by_id.get(caliper_node_id)
     if caliper is None or caliper.type not in {
         "CaliperDistanceNode",
         "CaliperPositionNode",
         "CaliperAngleNode",
+        "ColorThresholdNode",
+        "ColorPresenceNode",
     }:
-        raise ValueError(f"Unknown caliper node: {caliper_node_id!r}")
+        raise ValueError(f"Unknown picker node: {caliper_node_id!r}")
 
-    for port_name in ("roi_image", "image"):
-        wired = next(
-            (edge for edge in edges if edge.to_node == caliper_node_id and edge.to_port == port_name),
-            None,
+    wired = next(
+        (edge for edge in edges if edge.to_node == caliper_node_id and edge.to_port == "image"),
+        None,
+    )
+    if wired is None:
+        raise ValueError(
+            f"Connect an image source to caliper node {caliper_node_id!r} first."
         )
-        if wired is None:
-            continue
-        return _resolve_image_from_node(
-            nodes_by_id, edges, wired.from_node, source_images
-        )
-
-    raise ValueError(
-        f"Connect an image or ROI crop to caliper node {caliper_node_id!r} first."
+    return _resolve_image_from_node(
+        nodes_by_id, edges, wired.from_node, source_images
     )

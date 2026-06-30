@@ -103,7 +103,6 @@ def _build_train_loader(
 
 def _fit_patchcore_with_progress(method, train_loader, progress: Callable[[int, str], None]) -> None:
     import torch
-    import torch.nn.functional as F
 
     from forgevision.methods.patchcore.coreset import greedy_coreset_indices
     from forgevision.methods.patchcore.nn_search import nearest_neighbour_distances

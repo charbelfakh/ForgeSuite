@@ -77,7 +77,7 @@ def _minimal_run_request(
     )
     known_ids.add("infer_1")
     if has_source:
-        edges.append(SerializedEdge("src_1", "image", "infer_1", "roi_image"))
+        edges.append(SerializedEdge("src_1", "image", "infer_1", "image"))
 
     tool_nodes.append(
         ToolInferenceSnapshot(
@@ -177,7 +177,8 @@ def test_start_run_rejects_unloaded_tool(qapp, tmp_path):
     vm.start_run(request)
 
     assert len(errors.calls) == 1
-    assert "not loaded" in errors.calls[0][0]
+    assert "infer_1" in errors.calls[0][0]
+    assert "model" in errors.calls[0][0].lower()
 
 
 def test_start_run_busy_guard(qapp):
@@ -188,8 +189,9 @@ def test_start_run_busy_guard(qapp):
 
     warnings = _SignalSpy()
     vm.warningMessage.connect(warnings.on_signal)
-    vm.start_run(_minimal_run_request())
+    started = vm.start_run(_minimal_run_request())
 
+    assert started is False
     assert len(warnings.calls) == 1
     assert "already running" in warnings.calls[0][0].lower()
 

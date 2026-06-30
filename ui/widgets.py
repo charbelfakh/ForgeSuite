@@ -15,6 +15,7 @@ from PySide6.QtWidgets import QLabel
 from core.blob_analysis import BlobInfo
 from core.caliper import (
     AngleMeasurementGeometry,
+    CircleMeasurementGeometry,
     DistanceMeasurementGeometry,
     Measurement,
     PositionMeasurementGeometry,
@@ -256,6 +257,24 @@ def _draw_detection_overlay(
     painter.setFont(font)
 
     for item in detections:
+        # Segment mask polygon (when present): translucent fill + outline.
+        if item.mask_polygon and image_width > 0 and image_height > 0:
+            mask_pts = [
+                QPointF(
+                    *norm_point_to_display(
+                        px / image_width, py / image_height,
+                        image_width, image_height, content_rect,
+                    )
+                )
+                for px, py in item.mask_polygon
+            ]
+            if len(mask_pts) >= 3:
+                fill = QColor(accent)
+                fill.setAlpha(70)
+                painter.setPen(QPen(accent, 2))
+                painter.setBrush(fill)
+                painter.drawPolygon(QPolygonF(mask_pts))
+
         corners = object_box_corners_display(
             image_bgr,
             item,
@@ -642,6 +661,22 @@ def _draw_measurement_overlay(
         )
 
         label = f"Position: {measurement.value:.1f} {measurement.unit}"
+    elif isinstance(geometry, CircleMeasurementGeometry):
+        center = pixel_point_to_display(
+            geometry.center[0], geometry.center[1], image_width, image_height, content_rect
+        )
+        edge = pixel_point_to_display(
+            geometry.center[0] + geometry.radius, geometry.center[1],
+            image_width, image_height, content_rect,
+        )
+        r_disp = abs(edge[0] - center[0])
+        painter.setPen(QPen(QColor(ACCENT), 3))
+        painter.setBrush(Qt.NoBrush)
+        painter.drawEllipse(QPointF(*center), r_disp, r_disp)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QBrush(QColor(ACCENT)))
+        painter.drawEllipse(int(round(center[0])) - 4, int(round(center[1])) - 4, 8, 8)
+        label = f"Diameter: {measurement.value:.1f} {measurement.unit}"
     else:
         label = f"{measurement.measure_type}: {measurement.value:.1f} {measurement.unit}"
 
@@ -665,7 +700,7 @@ class ResultLabel(QLabel):
     _PLACEHOLDER = "Run the pipeline or click ▶ on a module"
 
     def __init__(self):
-        super().__init__(self._PLACEHOLDER)
+        super().__init__()
         self.setObjectName("ResultLabel")
         self._kind: ResultKind = "empty"
         self._heatmap: Optional[np.ndarray] = None
@@ -675,9 +710,30 @@ class ResultLabel(QLabel):
         self._match_overlay: Optional[MatchOverlayData] = None
         self._detection_overlay: Optional[DetectionOverlayData] = None
         self._measurement_overlay: Optional[MeasurementOverlayData] = None
-        self.setAlignment(Qt.AlignCenter)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setMinimumSize(260, 260)
-        self.setWordWrap(True)
+        self.setWordWrap(False)
+        self._show_empty_state()
+
+    def _show_empty_state(self) -> None:
+        self.setPixmap(QPixmap())
+        self.setText(self._PLACEHOLDER)
+        self.setWordWrap(False)
+        self.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.setProperty("emptyState", True)
+        self._refresh_empty_style()
+
+    def _clear_empty_state(self) -> None:
+        if not self.property("emptyState"):
+            return
+        self.setProperty("emptyState", False)
+        self._refresh_empty_style()
+
+    def _refresh_empty_style(self) -> None:
+        style = self.style()
+        style.unpolish(self)
+        style.polish(self)
+        self.update()
 
     def clear_result(self):
         self._kind = "empty"
@@ -801,16 +857,20 @@ class ResultLabel(QLabel):
 
     def _render(self):
         if self._kind == "empty":
-            self.setPixmap(QPixmap())
-            self.setText(self._PLACEHOLDER)
+            self._show_empty_state()
             return
+
+        self._clear_empty_state()
 
         if self._kind == "text":
             self.setPixmap(QPixmap())
             self.setText(self._message)
+            self.setWordWrap(True)
+            self.setAlignment(Qt.AlignmentFlag.AlignCenter)
             return
 
         self.setText("")
+        self.setWordWrap(False)
         if self._kind == "heatmap" and self._heatmap is not None:
             qimg = heatmap_to_qimage(self._heatmap)
             image_width, image_height = qimg.width(), qimg.height()
@@ -846,8 +906,7 @@ class ResultLabel(QLabel):
                 qimg = bgr_to_qimage(np.full((200, 200, 3), 48, dtype=np.uint8))
             image_width, image_height = qimg.width(), qimg.height()
         else:
-            self.setPixmap(QPixmap())
-            self.setText(self._PLACEHOLDER)
+            self._show_empty_state()
             return
 
         target = self.contentsRect().size()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from app_settings import AppSettings, create_settings
+from ui.app_settings import AppSettings, create_settings
 
 
 def test_settings_threshold_round_trip(tmp_path):

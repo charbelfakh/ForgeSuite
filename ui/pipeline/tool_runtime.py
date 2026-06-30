@@ -22,8 +22,3 @@ def tool_for_current_thread(tool_name: str, preset: str) -> LoadedTool:
         loaded = get_tool(tool_name).load(ToolLoadContext.from_preset(preset))
         cache[key] = loaded
     return loaded
-
-
-def clear_thread_tools() -> None:
-    if hasattr(_tls, "tools"):
-        del _tls.tools

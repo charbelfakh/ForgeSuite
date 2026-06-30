@@ -31,6 +31,16 @@ def _resolve_weights_path(path: Path, *, manifest_dir: Path) -> Path:
         candidate = (manifest_dir / path).resolve()
         if candidate.is_file():
             return candidate
+        # Frozen-build fallbacks: next to the exe, then inside the PyInstaller
+        # bundle (weights shipped via the spec's models/ datas). Lets a relative
+        # manifest weights_path resolve in dist/ForgeStation even when the manifest
+        # dir itself is read-only or absent.
+        from core.models.locations import weights_search_base_dirs
+
+        for base in weights_search_base_dirs():
+            bundled_candidate = (base / path).resolve()
+            if bundled_candidate.is_file():
+                return bundled_candidate
     return path
 
 

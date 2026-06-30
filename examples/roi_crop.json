@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\color.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "roi",
+      "type": "RoiRectangleNode",
+      "x": 300.0,
+      "y": 220.0,
+      "config": {
+        "roi_type": "rectangle",
+        "center_x": 0.45,
+        "center_y": 0.45,
+        "width": 0.4,
+        "height": 0.5,
+        "rotation_deg": 0.0,
+        "keep_mode": "inner"
+      }
+    },
+    {
+      "id": "crop",
+      "type": "CropNode",
+      "x": 560.0,
+      "y": 60.0,
+      "config": {}
+    },
+    {
+      "id": "display",
+      "type": "DisplayOutputNode",
+      "x": 800.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "crop",
+      "to_port": "image"
+    },
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "roi",
+      "to_port": "image"
+    },
+    {
+      "from_node": "roi",
+      "from_port": "roi",
+      "to_node": "crop",
+      "to_port": "roi"
+    },
+    {
+      "from_node": "crop",
+      "from_port": "image",
+      "to_node": "display",
+      "to_port": "value"
+    }
+  ]
+}

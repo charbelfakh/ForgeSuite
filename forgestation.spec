@@ -10,7 +10,26 @@ block_cipher = None
 project_dir = Path(SPECPATH)
 forgevision_dir = project_dir.parent / "forgevision"
 
-datas = [(str(project_dir / "assets" / "forgestation.png"), "assets")]
+datas = [
+    (str(project_dir / "assets" / name), "assets")
+    for name in (
+        "forgestation.ico",
+        "forgestation_mark_only.png",
+        "forgestation_app_icon.png",
+        "forgestation_lockup.png",
+        "forgestation_favicon.png",
+    )
+]
+# Bundle trained model weights when a models/ folder is present at build time, so
+# the frozen exe can resolve them via core.models.locations.weights_search_base_dirs
+# (they land under <_MEIPASS>/models/...). Skipped silently when absent.
+models_dir = project_dir / "models"
+if models_dir.is_dir():
+    for weight_file in models_dir.rglob("*"):
+        if weight_file.is_file():
+            rel_parent = weight_file.relative_to(models_dir).parent
+            datas.append((str(weight_file), str(Path("models") / rel_parent)))
+
 binaries = []
 hiddenimports = [
     "forgevision",
@@ -76,5 +95,5 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=str(project_dir / "assets" / "forgestation.png"),
+    icon=str(project_dir / "assets" / "forgestation.ico"),
 )

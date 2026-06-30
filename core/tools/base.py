@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Optional, Protocol
+from typing import Any, Protocol
 
 import numpy as np
 
@@ -30,7 +30,7 @@ class ToolLoadContext:
 
 class LoadedTool(Protocol):
     image_size: int
-    default_threshold: Optional[float]
+    default_threshold: float | None
 
     def infer(self, roi_bgr: np.ndarray) -> tuple[float, np.ndarray]: ...
 

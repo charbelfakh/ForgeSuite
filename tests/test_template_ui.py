@@ -277,17 +277,15 @@ def test_result_label_match_overlay_refresh_on_selection_change(qapp):
 
 
 @pytest.mark.skipif(importlib.util.find_spec("PySide6") is None, reason="PySide6 not installed")
-def test_template_match_node_ports_stack_outputs_below_inputs(qapp):
+def test_template_match_node_ports_stack_outputs_below_input(qapp):
     from ui.pipeline.canvas import NodeGraphicsItem
 
     node = NodeGraphicsItem("match", "TemplateMatchNode")
     image_in = node._input_ports["image"]
-    roi_in = node._input_ports["roi_image"]
     match_out = node._output_ports["match_list"]
     count_out = node._output_ports["count"]
     pose_out = node._output_ports["pose"]
 
-    assert image_in.pos().y() < roi_in.pos().y()
-    assert roi_in.pos().y() < match_out.pos().y()
+    assert image_in.pos().y() < match_out.pos().y()
     assert match_out.pos().y() < count_out.pos().y()
     assert count_out.pos().y() < pose_out.pos().y()

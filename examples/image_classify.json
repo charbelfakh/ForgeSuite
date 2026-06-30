@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\classify_shape.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "classify",
+      "type": "ImageClassifyNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "tool": "ObjectDetection",
+        "preset": "CLS_Shapes|884d82cb-0740-41f9-8d40-8ece3bdd4792"
+      }
+    },
+    {
+      "id": "score",
+      "type": "ScoreOutputNode",
+      "x": 600.0,
+      "y": 40.0,
+      "config": {}
+    },
+    {
+      "id": "label",
+      "type": "DisplayOutputNode",
+      "x": 600.0,
+      "y": 140.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "classify",
+      "to_port": "image"
+    },
+    {
+      "from_node": "classify",
+      "from_port": "score",
+      "to_node": "score",
+      "to_port": "score"
+    },
+    {
+      "from_node": "classify",
+      "from_port": "label",
+      "to_node": "label",
+      "to_port": "value"
+    }
+  ]
+}

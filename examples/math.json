@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\color.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "red",
+      "type": "ColorPresenceNode",
+      "x": 300.0,
+      "y": 40.0,
+      "config": {
+        "h_low": 0,
+        "s_low": 120,
+        "v_low": 80,
+        "h_high": 12,
+        "s_high": 255,
+        "v_high": 255
+      }
+    },
+    {
+      "id": "green",
+      "type": "ColorPresenceNode",
+      "x": 300.0,
+      "y": 220.0,
+      "config": {
+        "h_low": 40,
+        "s_low": 80,
+        "v_low": 60,
+        "h_high": 85,
+        "s_high": 255,
+        "v_high": 255
+      }
+    },
+    {
+      "id": "math",
+      "type": "MathNode",
+      "x": 560.0,
+      "y": 130.0,
+      "config": {
+        "op": "add"
+      }
+    },
+    {
+      "id": "display",
+      "type": "DisplayOutputNode",
+      "x": 800.0,
+      "y": 130.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "red",
+      "to_port": "image"
+    },
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "green",
+      "to_port": "image"
+    },
+    {
+      "from_node": "red",
+      "from_port": "score",
+      "to_node": "math",
+      "to_port": "a"
+    },
+    {
+      "from_node": "green",
+      "from_port": "score",
+      "to_node": "math",
+      "to_port": "b"
+    },
+    {
+      "from_node": "math",
+      "from_port": "score",
+      "to_node": "display",
+      "to_port": "value"
+    }
+  ]
+}

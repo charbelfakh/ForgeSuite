@@ -11,15 +11,6 @@ from core.pipeline.node import Node
 from core.pipeline.types import PipelineValue
 
 
-class PipelineNodeError(RuntimeError):
-    """Raised when a node fails during execution."""
-
-    def __init__(self, node_id: str, original: Exception):
-        self.node_id = node_id
-        self.original = original
-        super().__init__(f"Node {node_id!r} failed: {original}")
-
-
 @dataclass
 class PipelineExecutionResult:
     """Result of executing a pipeline graph."""

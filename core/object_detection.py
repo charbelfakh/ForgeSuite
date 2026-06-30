@@ -155,6 +155,7 @@ def _append_detection(
         tuple[float, float],
         tuple[float, float],
     ] | None = None,
+    mask_polygon: tuple[tuple[float, float], ...] | None = None,
 ) -> None:
     if float(confidence) < confidence_threshold:
         return
@@ -173,6 +174,7 @@ def _append_detection(
             class_id=int(class_id),
             class_name=_class_name(class_names, int(class_id)),
             corners_px=corners_px,
+            mask_polygon=mask_polygon,
         )
     )
 
@@ -347,6 +349,48 @@ def _parse_box_results(
     return detections
 
 
+def _parse_segment_results(
+    boxes: Any,
+    masks: Any,
+    *,
+    class_names: Sequence[str],
+    confidence_threshold: float,
+    class_allowlist: set[int] | None,
+) -> list[Detection]:
+    """Parse YOLO-seg results: boxes plus a pixel mask polygon per instance."""
+    if boxes is None or len(boxes) == 0:
+        return []
+
+    # masks.xy is a list of (N, 2) pixel-coordinate polygons, aligned to boxes.
+    polygons = list(getattr(masks, "xy", []) or []) if masks is not None else []
+    detections: list[Detection] = []
+    xyxy = boxes.xyxy.cpu().numpy()
+    confidences = boxes.conf.cpu().numpy()
+    class_ids = boxes.cls.cpu().numpy().astype(int)
+
+    for index, ((x1, y1, x2, y2), confidence, class_id) in enumerate(
+        zip(xyxy, confidences, class_ids)
+    ):
+        polygon = None
+        if index < len(polygons) and polygons[index] is not None and len(polygons[index]):
+            polygon = tuple((float(px), float(py)) for px, py in polygons[index])
+        _append_detection(
+            detections,
+            cx=(float(x1) + float(x2)) / 2.0,
+            cy=(float(y1) + float(y2)) / 2.0,
+            width_px=max(0.0, float(x2) - float(x1)),
+            height_px=max(0.0, float(y2) - float(y1)),
+            angle_deg=None,
+            confidence=confidence,
+            class_id=class_id,
+            class_names=class_names,
+            confidence_threshold=confidence_threshold,
+            class_allowlist=class_allowlist,
+            mask_polygon=polygon,
+        )
+    return detections
+
+
 def detections_from_ultralytics_results(
     results: Any,
     *,
@@ -378,6 +422,14 @@ def detections_from_ultralytics_results(
             confidence_threshold=confidence_threshold,
             class_allowlist=allow,
         )
+    elif normalized_task == "segment":
+        detections = _parse_segment_results(
+            getattr(result, "boxes", None),
+            getattr(result, "masks", None),
+            class_names=names,
+            confidence_threshold=confidence_threshold,
+            class_allowlist=allow,
+        )
     else:
         boxes = getattr(result, "boxes", None)
         detections = _parse_box_results(
@@ -389,6 +441,25 @@ def detections_from_ultralytics_results(
 
     detections.sort(key=lambda item: item.confidence, reverse=True)
     return detections[: max(1, int(max_detections))]
+
+
+def classify_from_ultralytics_results(
+    results: Any,
+    *,
+    class_names: Sequence[str] = (),
+) -> tuple[str, float]:
+    """Parse a YOLO-classify ``Results`` into ``(class_name, top1_confidence)``."""
+    if not results:
+        return ("", 0.0)
+    result = results[0]
+    probs = getattr(result, "probs", None)
+    if probs is None:
+        return ("", 0.0)
+    top1 = int(getattr(probs, "top1", -1))
+    confidence = float(getattr(probs, "top1conf", 0.0))
+    names = _names_from_result(result, class_names)
+    name = names[top1] if 0 <= top1 < len(names) else (str(top1) if top1 >= 0 else "")
+    return (name, confidence)
 
 
 def run_detection(

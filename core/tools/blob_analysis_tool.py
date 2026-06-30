@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 import cv2
 import numpy as np
@@ -17,7 +16,7 @@ class BlobAnalysisLoadedTool:
     """Stateless blob detector exposed through the LoadedTool infer hook."""
 
     image_size: int = 0
-    default_threshold: Optional[float] = None
+    default_threshold: float | None = None
     threshold_mode: str = "binary"
     threshold_value: float = 127.0
     connectivity: int = 8

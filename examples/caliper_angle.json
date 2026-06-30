@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\corner.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "caliper",
+      "type": "CaliperAngleNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "x1": 0.45,
+        "y1": 0.05,
+        "x2": 0.45,
+        "y2": 0.5,
+        "mode": "two_line",
+        "r2_x1": 0.3,
+        "r2_y1": 0.75,
+        "r2_x2": 0.95,
+        "r2_y2": 0.75,
+        "reference_angle_deg": 0.0,
+        "angle_convention": "acute",
+        "band_width": 80,
+        "min_edge_points": 10
+      }
+    },
+    {
+      "id": "out",
+      "type": "CaliperMeasurementOutputNode",
+      "x": 600.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "caliper",
+      "to_port": "image"
+    },
+    {
+      "from_node": "caliper",
+      "from_port": "measurement",
+      "to_node": "out",
+      "to_port": "measurement"
+    }
+  ]
+}

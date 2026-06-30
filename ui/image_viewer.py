@@ -11,13 +11,13 @@ from PySide6.QtGui import QImage, QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import QMenu, QWidget
 
 from core import NormRect
-from viewer_geometry import (
+from core.viewer_geometry import (
     NormRect as ViewerNormRect,
     ViewTransform,
     delete_roi_at_index,
     hit_test_roi_index,
 )
-from viewer_undo import RoiUndoStack
+from core.viewer_undo import RoiUndoStack
 from ui.theme import (
     VIEWER_BG,
     VIEWER_DRAG,

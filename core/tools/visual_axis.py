@@ -118,13 +118,6 @@ def _convex_hull_diameter_axes_deg(points: np.ndarray) -> list[float]:
     return list(dict.fromkeys(round(axis, 4) for axis in axes))
 
 
-def _convex_hull_diameter_axis_deg(points: np.ndarray) -> float | None:
-    axes = _convex_hull_diameter_axes_deg(points)
-    if not axes:
-        return None
-    return axes[0]
-
-
 def _pca_long_axis_deg(xs: np.ndarray, ys: np.ndarray) -> float | None:
     """Dominant elongation axis in [0, 180) from body-pixel PCA."""
     if len(xs) < 20:
@@ -287,27 +280,6 @@ def _score_contrast(pos_score: float, neg_score: float) -> float:
     if max_score <= 0.0:
         return 0.0
     return (max_score - min_score) / max_score
-
-
-def _end_widths_on_contour(
-    body: np.ndarray,
-    center: tuple[float, float],
-    axis_deg: float,
-    *,
-    half_long: float | None = None,
-) -> tuple[float, float]:
-    """Perpendicular spread in the outer 15% of the object along the long axis."""
-    del half_long
-    pos_width, neg_width, _pos_mass, _neg_mass = _end_region_metrics(body, center, axis_deg)
-    return pos_width, neg_width
-
-
-def _width_contrast(pos_width: float, neg_width: float) -> float:
-    max_width = max(pos_width, neg_width)
-    min_width = min(pos_width, neg_width)
-    if max_width <= 0.0:
-        return 0.0
-    return (max_width - min_width) / max_width
 
 
 def _pick_best_tied_hull_axis(

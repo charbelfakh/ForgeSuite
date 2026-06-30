@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\data\\screw.v1i.yolov8-obb\\test\\images\\screw_10_jpg.rf.01e2cbe4e950d2690e7c78aab8ab1d2d.jpg",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "detect",
+      "type": "ObjectDetectNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "tool": "ObjectDetection",
+        "preset": "OBB_Yolo_Screw|30077c5f-0c4b-4b11-b758-95dd83447b3c",
+        "confidence": 0.25,
+        "max_detections": 100,
+        "class_allowlist": []
+      }
+    },
+    {
+      "id": "count",
+      "type": "CountVerdictNode",
+      "x": 600.0,
+      "y": 200.0,
+      "config": {
+        "expected": 1,
+        "mode": "min",
+        "max_expected": 100
+      }
+    },
+    {
+      "id": "pose",
+      "type": "PoseOutputNode",
+      "x": 600.0,
+      "y": 40.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "detect",
+      "to_port": "image"
+    },
+    {
+      "from_node": "detect",
+      "from_port": "count",
+      "to_node": "count",
+      "to_port": "count"
+    },
+    {
+      "from_node": "detect",
+      "from_port": "pose",
+      "to_node": "pose",
+      "to_port": "pose"
+    }
+  ]
+}

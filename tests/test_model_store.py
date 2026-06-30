@@ -184,3 +184,73 @@ def test_set_active_unknown_id_raises(tmp_path: Path):
     store = ModelStore(tmp_path / "manifest.json", tmp_path / "thresholds.json")
     with pytest.raises(KeyError):
         store.set_active("missing")
+
+
+def test_reload_migrates_legacy_metrics_block(tmp_path: Path):
+    """Legacy category/method leftovers inside the metrics block are realigned."""
+    manifest = tmp_path / "manifest.json"
+    thresholds = tmp_path / "thresholds.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "version": 1,
+                "models": [
+                    {
+                        "id": "legacy-metrics",
+                        "name": "old_model",
+                        "method": "patchcore",
+                        "category": "bottle",
+                        "created_at": "2026-01-15T12:00:00+00:00",
+                        "num_train_images": 10,
+                        "threshold": 0.5,
+                        "weights_path": "models/legacy-metrics/weights.bin",
+                        "source_data_path": None,
+                        "params": {},
+                        "metrics": {
+                            "category": "bottle",
+                            "method": "patchcore",
+                            "auc": 0.97,
+                        },
+                        "is_active": False,
+                        "task": "detect",
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    store = ModelStore(manifest, thresholds)
+    record = store.get("legacy-metrics")
+    assert record is not None
+    # Numeric metrics preserved; legacy fields realigned with the record.
+    assert record.metrics["auc"] == pytest.approx(0.97)
+    assert record.metrics["category"] == "anomaly_detection"
+    assert record.metrics["method"] == "patchwork"
+
+    # Migration is persisted to disk on load (no further drift on reload).
+    saved = json.loads(manifest.read_text(encoding="utf-8"))
+    saved_metrics = saved["models"][0]["metrics"]
+    assert saved_metrics["category"] == "anomaly_detection"
+    assert saved_metrics["method"] == "patchwork"
+    assert saved_metrics["auc"] == pytest.approx(0.97)
+
+
+def test_reload_leaves_clean_metrics_untouched(tmp_path: Path):
+    """A metrics block without legacy category/method keys is unchanged."""
+    manifest = tmp_path / "manifest.json"
+    thresholds = tmp_path / "thresholds.json"
+    store = ModelStore(manifest, thresholds)
+    store.add(
+        _record(
+            record_id="clean",
+            category="anomaly_detection",
+            method="patchwork",
+        )
+    )
+    reloaded = ModelStore(manifest, thresholds)
+    record = reloaded.get("clean")
+    assert record is not None
+    assert "category" not in record.metrics
+    assert "method" not in record.metrics
+    assert record.metrics["fit_time_s"] == pytest.approx(12.3)

@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\lowcontrast.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "contrast",
+      "type": "ContrastNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "mode": "clahe",
+        "alpha": 1.0,
+        "beta": 0.0,
+        "gamma": 1.0,
+        "clip_limit": 3.0,
+        "tile": 8
+      }
+    },
+    {
+      "id": "display",
+      "type": "DisplayOutputNode",
+      "x": 600.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "contrast",
+      "to_port": "image"
+    },
+    {
+      "from_node": "contrast",
+      "from_port": "image",
+      "to_node": "display",
+      "to_port": "value"
+    }
+  ]
+}

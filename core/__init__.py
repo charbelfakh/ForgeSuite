@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Optional
 
 import cv2
 import logging
@@ -31,7 +30,7 @@ class RoiResult:
     roi_index: int
     score: float
     passed: bool
-    heatmap: Optional[np.ndarray] = None
+    heatmap: np.ndarray | None = None
 
 
 @dataclass
@@ -59,6 +58,30 @@ def measurement_in_tolerance(value: float, nominal: float, tolerance: float) -> 
     return (nominal - tolerance) <= value <= (nominal + tolerance)
 
 
+COUNT_VERDICT_MODES = ("exact", "min", "range")
+
+
+def count_in_spec(count: int, mode: str, expected: int, max_expected: int) -> bool:
+    """True when an integer *count* satisfies a presence/quantity spec (PASS).
+
+    - ``exact``: count == expected
+    - ``min``:   count >= expected
+    - ``range``: expected <= count <= max_expected (inclusive band)
+    """
+    value = int(count)
+    low = int(expected)
+    if mode == "exact":
+        return value == low
+    if mode == "min":
+        return value >= low
+    if mode == "range":
+        high = int(max_expected)
+        if high < low:
+            low, high = high, low
+        return low <= value <= high
+    raise ValueError(f"Unsupported count verdict mode: {mode!r}; choose from {COUNT_VERDICT_MODES}")
+
+
 def migrate_job(job: dict) -> dict:
     """Upgrade legacy category/method job files to tool/preset schema."""
     if "tool" in job and "preset" in job:
@@ -82,7 +105,7 @@ def normalize_map(amap: np.ndarray) -> np.ndarray:
     return np.clip((amap - lo) / (hi - lo), 0.0, 1.0)
 
 
-def crop_norm(bgr: np.ndarray, rect_norm: NormRect) -> Optional[np.ndarray]:
+def crop_norm(bgr: np.ndarray, rect_norm: NormRect) -> np.ndarray | None:
     """Crop an image using a normalized [0,1] rectangle. None if too small."""
     h, w = bgr.shape[:2]
     x = int(round(rect_norm.x * w))
@@ -99,7 +122,7 @@ def crop_norm(bgr: np.ndarray, rect_norm: NormRect) -> Optional[np.ndarray]:
 
 
 def _resolve_tool(
-    tool: Optional[LoadedTool],
+    tool: LoadedTool | None,
     *,
     use_dummy: bool = USE_DUMMY,
 ) -> LoadedTool:
@@ -110,43 +133,8 @@ def _resolve_tool(
     return tool
 
 
-def infer_roi(
-    tool: Optional[LoadedTool],
-    roi_bgr: np.ndarray,
-    *,
-    use_dummy: bool = USE_DUMMY,
-) -> tuple[float, np.ndarray]:
-    return _resolve_tool(tool, use_dummy=use_dummy).infer(roi_bgr)
-
-
-def inspect_rois(
-    tool: Optional[LoadedTool],
-    bgr: np.ndarray,
-    rois_norm: list[NormRect],
-    threshold: float,
-    *,
-    use_dummy: bool = USE_DUMMY,
-) -> list[RoiResult]:
-    resolved = _resolve_tool(tool, use_dummy=use_dummy)
-    results: list[RoiResult] = []
-    for i, roi in enumerate(rois_norm):
-        crop = crop_norm(bgr, roi)
-        if crop is None:
-            continue
-        score, amap = resolved.infer(crop)
-        results.append(
-            RoiResult(
-                roi_index=i,
-                score=score,
-                passed=verdict_passed(score, threshold),
-                heatmap=normalize_map(amap),
-            )
-        )
-    return results
-
-
 def inspect_image_batch(
-    tool: Optional[LoadedTool],
+    tool: LoadedTool | None,
     path: str,
     rois_norm: list[NormRect],
     threshold: float,
@@ -189,7 +177,7 @@ def inspect_image_batch(
 
 
 def run_batch(
-    tool: Optional[LoadedTool],
+    tool: LoadedTool | None,
     paths: list[str],
     rois_norm: list[NormRect],
     threshold: float,

@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\noisy.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "blur",
+      "type": "BlurNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {
+        "method": "gaussian",
+        "ksize": 7
+      }
+    },
+    {
+      "id": "display",
+      "type": "DisplayOutputNode",
+      "x": 600.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "blur",
+      "to_port": "image"
+    },
+    {
+      "from_node": "blur",
+      "from_port": "image",
+      "to_node": "display",
+      "to_port": "value"
+    }
+  ]
+}

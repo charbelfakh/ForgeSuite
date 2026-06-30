@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\qrcode.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "qr",
+      "type": "QrCodeReadNode",
+      "x": 320.0,
+      "y": 60.0,
+      "config": {}
+    },
+    {
+      "id": "verdict",
+      "type": "TextMatchVerdictNode",
+      "x": 600.0,
+      "y": 200.0,
+      "config": {
+        "pattern": "FORGESTATION",
+        "match_mode": "any"
+      }
+    },
+    {
+      "id": "out",
+      "type": "TextOutputNode",
+      "x": 600.0,
+      "y": 40.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "qr",
+      "to_port": "image"
+    },
+    {
+      "from_node": "qr",
+      "from_port": "text_list",
+      "to_node": "out",
+      "to_port": "text_list"
+    },
+    {
+      "from_node": "qr",
+      "from_port": "text_list",
+      "to_node": "verdict",
+      "to_port": "text_list"
+    }
+  ]
+}

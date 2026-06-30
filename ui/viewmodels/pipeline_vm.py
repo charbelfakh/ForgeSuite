@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import threading
 from dataclasses import dataclass, field
@@ -20,10 +21,11 @@ from core.pipeline.serialization import (
     SerializedNode,
     build_runtime_graph,
     default_node_config,
+    document_from_dict,
 )
 from core.template_matching import Pose, format_pose_output
 from core.pipeline.source_image import load_source_from_config
-from core.pipeline.topology import resolve_crop_source_image, resolve_caliper_picker_image
+from core.pipeline.topology import resolve_caliper_picker_image, resolve_roi_picker_image
 from core.pipeline.types import PipelineValue
 from core.tools.base import LoadedTool
 from core.tools.base import ToolLoadContext
@@ -31,6 +33,7 @@ from core.tools.registry import ANOMALY_DETECTION_TOOL, get_tool, resolve_tool_n
 from ui.pipeline.graph_utils import filter_document_to_ancestors
 from ui.viewmodels.pipeline_result import (
     PipelineResultView,
+    _find_upstream_image,
     resolve_caliper_zone_preview,
     resolve_result_for_full_run,
     resolve_result_for_node,
@@ -59,6 +62,7 @@ class PipelineRunRequest:
     tool_nodes: list[ToolInferenceSnapshot]
     target_node_id: str | None = None
     known_node_ids: set[str] = field(default_factory=set)  # scene node ids for validation
+    start_delay_ms: int = 0
 
 
 @dataclass
@@ -113,6 +117,8 @@ class PipelineViewModel(BaseViewModel):
         self._node_timings: dict[str, float | None] = {}
         self._total_runtime_ms: float = 0.0
         self._selected_result_node_id: str | None = None
+        self._run_sequence: int = 0
+        self._has_completed_run: bool = False
         self.errorMessage.connect(self.errorOccurred.emit)
         self.outputMessage.connect(self.statusMessage.emit)
 
@@ -160,14 +166,48 @@ class PipelineViewModel(BaseViewModel):
                 ) from exc
         return images
 
-    def crop_source_image(
+    def roi_picker_image(
         self,
-        crop_node_id: str,
+        roi_node_id: str,
         nodes: list[SerializedNode],
         edges: list[SerializedEdge],
         source_images: dict[str, np.ndarray],
     ) -> np.ndarray:
-        return resolve_crop_source_image(nodes, edges, crop_node_id, source_images)
+        return resolve_roi_picker_image(nodes, edges, roi_node_id, source_images)
+
+    # ── Pipeline document persistence ────────────────────────────────────────
+    def save_pipeline_document(self, path: str, canvas_dict: dict) -> None:
+        """Write a versioned pipeline document to *path* (raises OSError on failure)."""
+        payload = {"version": PIPELINE_VERSION, **canvas_dict}
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, indent=2)
+
+    def read_pipeline_document(self, path: str) -> dict:
+        """Read and parse a pipeline document from *path* (raises on I/O or JSON error)."""
+        with open(path, encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def to_canvas_dict(self, data: dict) -> dict:
+        """Normalize a loaded document (canvas or document schema) to canvas shape."""
+        if "modules" in data:
+            return data
+        doc = document_from_dict(data)
+        return {
+            "nodes": [
+                {"id": n.id, "type": n.type, "x": n.x, "y": n.y, "config": n.config}
+                for n in doc.nodes
+            ],
+            "edges": [
+                {
+                    "from_node": e.from_node,
+                    "from_port": e.from_port,
+                    "to_node": e.to_node,
+                    "to_port": e.to_port,
+                }
+                for e in doc.edges
+            ],
+            "modules": [],
+        }
 
     def caliper_picker_image(
         self,
@@ -175,6 +215,11 @@ class PipelineViewModel(BaseViewModel):
         nodes: list[SerializedNode],
         edges: list[SerializedEdge],
     ) -> np.ndarray:
+        # Prefer the actual image fed to this node on the last run — it reflects
+        # upstream transforms (e.g. a Fixture warp) that a static resolve cannot.
+        run_image = _find_upstream_image(caliper_node_id, edges, self._node_outputs)
+        if run_image is not None:
+            return run_image
         source_nodes = [
             (node.id, node.config)
             for node in nodes
@@ -208,10 +253,14 @@ class PipelineViewModel(BaseViewModel):
             source_images=source_images,
         )
 
-    def start_run(self, request: PipelineRunRequest) -> None:
+    @property
+    def run_sequence(self) -> int:
+        return self._run_sequence
+
+    def start_run(self, request: PipelineRunRequest) -> bool:
         if self._pipeline_worker_running():
             self.warningMessage.emit("Pipeline already running…")
-            return
+            return False
 
         self._last_nodes = list(request.nodes)
         self._last_edges = list(request.edges)
@@ -225,17 +274,17 @@ class PipelineViewModel(BaseViewModel):
             source_images = self.resolve_source_images(source_nodes)
         except PipelineGraphError as exc:
             self.errorMessage.emit(f"Source image — {exc}")
-            return
+            return False
 
         if not source_images and not request.has_source_node:
             self.errorMessage.emit(
-                "No source — add a Source Image node and configure it (file, folder, or viewer)."
+                "No source — add a Source Image node and configure a file or folder."
             )
-            return
+            return False
 
         if request.target_node_id is not None and request.target_node_id not in request.known_node_ids:
             self.warningMessage.emit(f"Unknown node {request.target_node_id!r}.")
-            return
+            return False
 
         try:
             doc = PipelineDocument(
@@ -253,26 +302,36 @@ class PipelineViewModel(BaseViewModel):
             tool_reload_specs = self._tool_reload_specs_for_doc(doc) or None
         except (PipelineGraphError, PipelineCycleError, ValueError) as exc:
             self.errorMessage.emit(f"Pipeline invalid — {exc}")
-            return
+            return False
 
         self._node_outputs.clear()
         self._node_timings.clear()
         self._total_runtime_ms = 0.0
         self._run_target_node_id = target_node_id
+
+        self._ensure_run_worker_started()
+        worker = self._run_worker
+        delay_ms = request.start_delay_ms if self._has_completed_run else 0
+        if delay_ms > 0:
+            self.outputMessage.emit(f"Waiting {delay_ms} ms before run…")
+        try:
+            cancel_event = worker.submit(
+                graph,
+                tool_reload_specs,
+                start_delay_ms=delay_ms,
+            )
+        except RuntimeError:
+            self.warningMessage.emit("Pipeline already running…")
+            return False
+
+        self._run_cancel_event = cancel_event
+        self._run_sequence += 1
         self.runStarted.emit(target_node_id)
         if target_node_id is None:
             self.outputMessage.emit("Running pipeline…")
         else:
             self.outputMessage.emit(f"Running pipeline to {target_node_id}…")
-
-        self._ensure_run_worker_started()
-        worker = self._run_worker
-        try:
-            cancel_event = worker.submit(graph, tool_reload_specs)
-        except RuntimeError:
-            self.warningMessage.emit("Pipeline already running…")
-            return
-        self._run_cancel_event = cancel_event
+        return True
 
     def stop_run(self) -> None:
         worker = self._run_worker
@@ -318,10 +377,13 @@ class PipelineViewModel(BaseViewModel):
         worker.failed.connect(self._on_run_finished_ui)
         worker.failed.connect(self._clear_run_cancel_event)
 
+    def dummy_loaded_tool(self) -> LoadedTool:
+        """Construct the stand-in Dummy tool (used in the no-ML dev/test build)."""
+        return get_tool("Dummy").load(ToolLoadContext.from_preset("default"))
+
     def request_tool_load(self, node_id: str, tool_name: str, preset: str) -> None:
         if USE_DUMMY:
-            loaded = get_tool("Dummy").load(ToolLoadContext.from_preset("default"))
-            self.toolLoaded.emit(node_id, tool_name, preset, loaded)
+            self.toolLoaded.emit(node_id, tool_name, preset, self.dummy_loaded_tool())
             return
 
         key = (tool_name, preset)
@@ -464,12 +526,22 @@ class PipelineViewModel(BaseViewModel):
             tool = snapshot.loaded_tool
             if tool is None:
                 tool = self._tool_cache.get(key)
+            if tool is None and snapshot.load_state == "loaded" and preset:
+                try:
+                    tool = get_tool(resolve_tool_name(tool_name)).load(
+                        ToolLoadContext.from_preset(preset)
+                    )
+                except Exception as exc:
+                    raise PipelineGraphError(
+                        f"ToolInferenceNode {node_id!r} could not load model — {exc}"
+                    ) from exc
+                self._tool_cache[key] = tool
             if tool is None and USE_DUMMY:
                 tool = get_tool("Dummy").load(ToolLoadContext.from_preset("default"))
             if tool is None:
                 raise PipelineGraphError(
-                    f"ToolInferenceNode {node_id!r} is not loaded — "
-                    "open properties and Load."
+                    f"ToolInferenceNode {node_id!r} has no model — "
+                    "train or activate one in the Models tab."
                 )
             loaded[node_id] = tool
         return loaded
@@ -602,6 +674,8 @@ class PipelineViewModel(BaseViewModel):
             self.runFinished.emit(result)
             return
 
+        self._has_completed_run = True
+
         for node_id in result.skipped_nodes:
             self.nodeStateChanged.emit(
                 NodeRunStateUpdate(node_id=node_id, state="skipped", last_run_ms=None)
@@ -632,6 +706,7 @@ class PipelineViewModel(BaseViewModel):
 
     def _on_run_failed(self, message: str) -> None:
         self._run_target_node_id = None
+        self._has_completed_run = True
         self.errorMessage.emit(f"Pipeline run failed — {message}")
         self.runFailed.emit(message)
 

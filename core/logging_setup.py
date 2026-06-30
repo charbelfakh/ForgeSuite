@@ -16,7 +16,8 @@ def app_base_dir() -> Path:
     """Directory containing the app entry point (project root or exe folder)."""
     if getattr(sys, "frozen", False):
         return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parent
+    # This module lives in core/, so the project root is one level up.
+    return Path(__file__).resolve().parent.parent
 
 
 def log_directory() -> Path:

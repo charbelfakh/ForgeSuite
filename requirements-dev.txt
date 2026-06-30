@@ -1,2 +1,15 @@
 pyinstaller
 ultralytics
+pillow
+
+# Optional text-reading backends (Text Read node). Lazy-imported; the app and
+# pipeline run without them (DummyTextEngine fallback finds nothing).
+# pyzbar additionally needs the native zbar shared library; pytesseract needs the
+# Tesseract OCR binary installed on the system.
+pyzbar
+pytesseract
+
+# Authoring-only: used by scripts/build_examples.py to generate the synthetic QR
+# and barcode sample images for the gallery demos. Not needed to run the app.
+qrcode
+python-barcode

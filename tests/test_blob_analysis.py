@@ -58,7 +58,7 @@ def test_detect_blobs_finds_two_white_rects_on_black():
         assert 0.0 <= blob.circularity <= 1.0
 
 
-def test_blob_detect_node_accepts_image_or_roi_image():
+def test_blob_detect_node_accepts_image():
     img = _synthetic_two_rects()
     detect = BlobDetectNode("detect")
 
@@ -66,20 +66,12 @@ def test_blob_detect_node_accepts_image_or_roi_image():
     assert from_image["count"].data == 2
     assert len(from_image["blob_list"].data) == 2
 
-    from_roi = detect.run({"roi_image": PipelineValue("roi_image", img)})
-    assert from_roi["count"].data == 2
 
-
-def test_blob_detect_node_rejects_both_inputs():
+def test_blob_detect_node_requires_image_input():
     img = _synthetic_two_rects()
     detect = BlobDetectNode("detect")
-    with pytest.raises(Exception, match="only one"):
-        detect.run(
-            {
-                "image": PipelineValue("image", img),
-                "roi_image": PipelineValue("roi_image", img),
-            }
-        )
+    with pytest.raises(Exception, match="wired image"):
+        detect.run({})
 
 
 def test_blob_filter_node_drops_by_area_and_circularity():
@@ -221,7 +213,7 @@ def test_blob_port_kinds_validate():
         "BlobDetectNode", "blob_list", "BlobFilterNode", "blob_list"
     )
     validate_node_connection("SourceImageNode", "image", "BlobDetectNode", "image")
-    validate_node_connection("CropRoiNode", "roi_image", "BlobDetectNode", "roi_image")
+    validate_node_connection("CropNode", "image", "BlobDetectNode", "image")
     validate_node_connection(
         "BlobDetectNode", "blob_list", "BlobOverlayOutputNode", "blob_list"
     )

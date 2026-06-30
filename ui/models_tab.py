@@ -13,7 +13,8 @@ from __future__ import annotations
 import uuid
 from typing import Callable, Optional
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt
+from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, Qt, Signal
+from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -39,6 +40,7 @@ from core.models.modules import DEFAULT_MODULE
 from core.models.records import TrainConfig
 from core.models.store import ModelStoreError
 from core.models.locations import app_base_dir
+from ui.help_hover import HelpHoverController
 from ui.viewmodels.models_tab_vm import ModelsTabViewModel
 
 COLUMNS = (
@@ -112,7 +114,9 @@ class ModelTableModel(QAbstractTableModel):
             return self._parent_vm.method_display_name(record.method, module_id=record.category)
         if column == 3:
             task = str(getattr(record, "task", "") or record.params.get("task") or "detect")
-            return "OBB" if task == "obb" else "Detect"
+            return {
+                "obb": "OBB", "segment": "Segment", "classify": "Classify",
+            }.get(task, "Detect")
         if column == 4:
             return record.created_at.strftime("%Y-%m-%d %H:%M")
         if column == 5:
@@ -228,6 +232,17 @@ class _ObjectDetectionTrainPage(QWidget):
         ("YOLO11 OBB small", "yolo11s-obb"),
         ("YOLO11 OBB medium", "yolo11m-obb"),
     )
+    _SEG_VARIANTS = (
+        ("YOLO11 Seg nano", "yolo11n-seg"),
+        ("YOLO11 Seg small", "yolo11s-seg"),
+        ("YOLO11 Seg medium", "yolo11m-seg"),
+    )
+    _CLS_VARIANTS = (
+        ("YOLO11 Cls nano", "yolo11n-cls"),
+        ("YOLO11 Cls small", "yolo11s-cls"),
+        ("YOLO11 Cls medium", "yolo11m-cls"),
+    )
+    _VALID_TASKS = ("detect", "obb", "segment", "classify")
 
     def __init__(
         self,
@@ -270,7 +285,11 @@ class _ObjectDetectionTrainPage(QWidget):
         self.task_combo = QComboBox()
         self.task_combo.addItem("Detect (axis-aligned)", "detect")
         self.task_combo.addItem("OBB (oriented, axis angle)", "obb")
-        task_index = self.task_combo.findData(initial_task if initial_task in ("detect", "obb") else "detect")
+        self.task_combo.addItem("Segment (instance masks)", "segment")
+        self.task_combo.addItem("Classify (whole image)", "classify")
+        task_index = self.task_combo.findData(
+            initial_task if initial_task in self._VALID_TASKS else "detect"
+        )
         self.task_combo.setCurrentIndex(task_index if task_index >= 0 else 0)
         self.task_combo.currentIndexChanged.connect(self._on_task_changed)
         layout.addRow("Task", self.task_combo)
@@ -306,9 +325,11 @@ class _ObjectDetectionTrainPage(QWidget):
         return str(self.task_combo.currentData() or "detect")
 
     def _variant_options(self) -> tuple[tuple[str, str], ...]:
-        if self._current_task() == "obb":
-            return self._OBB_VARIANTS
-        return self._DETECT_VARIANTS
+        return {
+            "obb": self._OBB_VARIANTS,
+            "segment": self._SEG_VARIANTS,
+            "classify": self._CLS_VARIANTS,
+        }.get(self._current_task(), self._DETECT_VARIANTS)
 
     def _populate_model_variants(self, preferred_variant: str = "") -> None:
         current = preferred_variant or str(self.model_variant_combo.currentData() or "")
@@ -323,16 +344,19 @@ class _ObjectDetectionTrainPage(QWidget):
         self.model_variant_combo.blockSignals(False)
 
     def _update_task_hint(self) -> None:
-        if self._current_task() == "obb":
-            self.task_hint.setText(
-                "OBB outputs axis angles in the result panel. "
-                "Labels must be YOLO-OBB format (9 values per line), not standard detect boxes."
-            )
-        else:
-            self.task_hint.setText(
-                "Detect outputs axis-aligned boxes only — the angle column stays empty (—°). "
-                "On Retrain, change Task to OBB here if you need oriented angles."
-            )
+        task = self._current_task()
+        hints = {
+            "obb": "OBB outputs oriented boxes with axis angles. "
+                   "Labels must be YOLO-OBB format (9 values per line).",
+            "segment": "Segment outputs pixel masks drawn on the result image. "
+                       "Dataset uses Ultralytics segmentation polygon labels.",
+            "classify": "Classify predicts one class for the whole image (good/bad, etc.). "
+                        "Dataset is an ImageFolder: train/ and val/ each with one "
+                        "subfolder per class. 'Classes' below is ignored — folder names win.",
+            "detect": "Detect outputs axis-aligned boxes only — the angle column stays "
+                      "empty (—°). Switch Task above for OBB / Segment / Classify.",
+        }
+        self.task_hint.setText(hints.get(task, hints["detect"]))
 
     def _on_task_changed(self) -> None:
         self._update_task_hint()
@@ -561,6 +585,8 @@ class TrainModelDialog(QDialog):
 
 
 class ModelsTab(QWidget):
+    help_requested = Signal(str)
+
     def __init__(
         self,
         *,
@@ -602,7 +628,14 @@ class ModelsTab(QWidget):
         self.table.setSelectionMode(QTableView.SingleSelection)
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.table.setAlternatingRowColors(True)
+        self.table.setMouseTracking(True)
+        self.table.entered.connect(self._on_row_hovered)
+        self.table.viewport().installEventFilter(self)
         root.addWidget(self.table, stretch=1)
+
+        # Floating help card on hover over a model row.
+        self._help_hover = HelpHoverController(self)
+        self._help_hover.connect_help(self.help_requested.emit)
 
         self.btn_train.clicked.connect(self._on_train_new)
         self.btn_retrain.clicked.connect(self._on_retrain)
@@ -625,6 +658,24 @@ class ModelsTab(QWidget):
 
         self._on_models_changed()
         self._on_actions_enabled_changed(self._view_model.actions_enabled)
+
+    def _on_row_hovered(self, index) -> None:
+        record = self.table_model.record_at(index.row())
+        if record is None:
+            return
+        from core.help_content import model_topic
+        from core.models.modules import normalize_module_id
+
+        topic = model_topic(normalize_module_id(record.category))
+        if topic is not None:
+            self._help_hover.request_show(
+                topic.topic_id, topic.title, topic.summary, QCursor.pos()
+            )
+
+    def eventFilter(self, obj, event):
+        if obj is self.table.viewport() and event.type() == QEvent.Leave:
+            self._help_hover.request_hide()
+        return super().eventFilter(obj, event)
 
     @property
     def view_model(self) -> ModelsTabViewModel:

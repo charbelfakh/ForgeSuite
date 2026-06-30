@@ -156,7 +156,7 @@ def test_caliper_distance_node_no_result_does_not_crash_dependents():
         edges=[
             SerializedEdge("source", "image", "caliper", "image"),
             SerializedEdge("caliper", "value", "tol", "score"),
-            SerializedEdge("tol", "verdict", "combine", "verdict"),
+            SerializedEdge("tol", "verdict", "combine", "verdict_a"),
         ],
     )
     graph = build_runtime_graph(doc, source_image=np.zeros((60, 120, 3), dtype=np.uint8))
@@ -323,7 +323,7 @@ def test_caliper_angle_node_no_result_does_not_crash_dependents():
         edges=[
             SerializedEdge("source", "image", "angle", "image"),
             SerializedEdge("angle", "value", "tol", "score"),
-            SerializedEdge("tol", "verdict", "combine", "verdict"),
+            SerializedEdge("tol", "verdict", "combine", "verdict_a"),
         ],
     )
     graph = build_runtime_graph(doc, source_image=np.zeros((60, 120, 3), dtype=np.uint8))
@@ -373,7 +373,7 @@ def test_caliper_angle_tolerance_verdict_and_combine():
         edges=[
             SerializedEdge("source", "image", "angle", "image"),
             SerializedEdge("angle", "value", "tol", "score"),
-            SerializedEdge("tol", "verdict", "combine", "verdict"),
+            SerializedEdge("tol", "verdict", "combine", "verdict_a"),
         ],
     )
     graph = build_runtime_graph(doc, source_image=image)
@@ -545,7 +545,7 @@ def test_caliper_position_node_no_result_does_not_crash_dependents():
         edges=[
             SerializedEdge("source", "image", "position", "image"),
             SerializedEdge("position", "value", "tol", "score"),
-            SerializedEdge("tol", "verdict", "combine", "verdict"),
+            SerializedEdge("tol", "verdict", "combine", "verdict_a"),
         ],
     )
     graph = build_runtime_graph(doc, source_image=np.zeros((60, 120, 3), dtype=np.uint8))
@@ -591,7 +591,7 @@ def test_caliper_position_tolerance_verdict_and_combine():
         edges=[
             SerializedEdge("source", "image", "position", "image"),
             SerializedEdge("position", "value", "tol", "score"),
-            SerializedEdge("tol", "verdict", "combine", "verdict"),
+            SerializedEdge("tol", "verdict", "combine", "verdict_a"),
         ],
     )
     graph = build_runtime_graph(doc, source_image=image)

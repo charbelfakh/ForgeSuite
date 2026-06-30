@@ -1,0 +1,125 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "source",
+      "type": "SourceImageNode",
+      "x": 40.0,
+      "y": 60.0,
+      "config": {
+        "source_mode": "file",
+        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\template_scene.png",
+        "folder": "",
+        "index": 0
+      }
+    },
+    {
+      "id": "match",
+      "type": "TemplateMatchNode",
+      "x": 300.0,
+      "y": 60.0,
+      "config": {
+        "template_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\template_patch.png",
+        "template_image_b64": "",
+        "detector": "orb",
+        "ratio_threshold": 0.75,
+        "min_inliers": 4,
+        "max_matches": 1,
+        "orb_nfeatures": 2000,
+        "orb_scale_factor": 1.2,
+        "orb_nlevels": 8,
+        "orb_edge_threshold": 31,
+        "orb_first_level": 0,
+        "orb_wta_k": 2,
+        "orb_score_type": 0,
+        "orb_patch_size": 31,
+        "orb_fast_threshold": 20
+      }
+    },
+    {
+      "id": "fixture",
+      "type": "FixtureNode",
+      "x": 540.0,
+      "y": 60.0,
+      "config": {
+        "ref_x": 0.5,
+        "ref_y": 0.5,
+        "ref_angle_deg": 0.0,
+        "correct_rotation": true
+      }
+    },
+    {
+      "id": "roi",
+      "type": "RoiRectangleNode",
+      "x": 540.0,
+      "y": 260.0,
+      "config": {
+        "roi_type": "rectangle",
+        "center_x": 0.62,
+        "center_y": 0.47,
+        "width": 0.25,
+        "height": 0.35,
+        "rotation_deg": 0.0,
+        "keep_mode": "inner"
+      }
+    },
+    {
+      "id": "crop",
+      "type": "CropNode",
+      "x": 800.0,
+      "y": 60.0,
+      "config": {}
+    },
+    {
+      "id": "display",
+      "type": "DisplayOutputNode",
+      "x": 1040.0,
+      "y": 60.0,
+      "config": {}
+    }
+  ],
+  "edges": [
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "match",
+      "to_port": "image"
+    },
+    {
+      "from_node": "match",
+      "from_port": "pose",
+      "to_node": "fixture",
+      "to_port": "pose"
+    },
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "roi",
+      "to_port": "image"
+    },
+    {
+      "from_node": "fixture",
+      "from_port": "fixture",
+      "to_node": "roi",
+      "to_port": "fixture"
+    },
+    {
+      "from_node": "source",
+      "from_port": "image",
+      "to_node": "crop",
+      "to_port": "image"
+    },
+    {
+      "from_node": "roi",
+      "from_port": "roi",
+      "to_node": "crop",
+      "to_port": "roi"
+    },
+    {
+      "from_node": "crop",
+      "from_port": "image",
+      "to_node": "display",
+      "to_port": "value"
+    }
+  ]
+}

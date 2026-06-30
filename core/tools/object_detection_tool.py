@@ -69,7 +69,17 @@ class ObjectDetectionLoadedTool:
             ]
         return detections
 
+    def classify(self, image_bgr: np.ndarray) -> tuple[str, float]:
+        """Top-1 (class_name, confidence) for a classify-task model."""
+        from core.object_detection import classify_from_ultralytics_results
+
+        results = self._predictor(image_bgr)
+        return classify_from_ultralytics_results(results, class_names=self.class_names)
+
     def infer(self, roi_bgr: np.ndarray) -> tuple[float, np.ndarray]:
+        if self.task == "classify":
+            _name, confidence = self.classify(roi_bgr)
+            return float(confidence), np.zeros(roi_bgr.shape[:2], dtype=np.float32)
         detections = self.detect(roi_bgr)
         return float(len(detections)), detection_mask_from_bgr(roi_bgr, detections)
 
@@ -163,7 +173,7 @@ def _resolve_class_names(record) -> list[str]:
 
 def _resolve_task(record) -> str:
     task = str(getattr(record, "task", "") or record.params.get("task") or record.metrics.get("task") or "detect")
-    if task not in ("detect", "obb"):
+    if task not in ("detect", "obb", "segment", "classify"):
         return "detect"
     return task
 

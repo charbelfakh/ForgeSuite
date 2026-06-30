@@ -57,10 +57,15 @@ def normalize_tool_inference_config(config: dict) -> None:
 
     config["tool"] = ANOMALY_DETECTION_TOOL
 
-    from core.models.presets import list_model_presets, resolve_record_for_preset
+    from core.models.presets import (
+        ANOMALY_DETECTION_MODULE,
+        list_model_presets,
+        preset_matches_module,
+        resolve_record_for_preset,
+    )
 
     preset = str(config.get("preset", ""))
-    if preset in ("default", "") or resolve_record_for_preset(preset) is None:
+    if preset in ("default", "") or not preset_matches_module(preset, ANOMALY_DETECTION_MODULE):
         presets = list_model_presets()
         config["preset"] = presets[0] if presets else ""
 
@@ -75,13 +80,14 @@ def normalize_object_detection_config(config: dict) -> None:
     config["tool"] = OBJECT_DETECTION_TOOL
 
     from core.models.presets import (
+        OBJECT_DETECTION_MODULE,
         active_detection_preset,
         list_detection_model_presets,
-        resolve_record_for_preset,
+        preset_matches_module,
     )
 
     preset = str(config.get("preset", ""))
-    if preset not in ("", "default") and resolve_record_for_preset(preset) is not None:
+    if preset not in ("", "default") and preset_matches_module(preset, OBJECT_DETECTION_MODULE):
         return
 
     active = active_detection_preset()

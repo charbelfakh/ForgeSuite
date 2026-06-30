@@ -5,13 +5,17 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
 from core.models.presets import (
+    ANOMALY_DETECTION_MODULE,
     format_model_preset,
+    list_detection_model_presets,
     list_model_presets,
     preset_display_name,
+    preset_matches_module,
     preset_record_id,
     resolve_record_for_preset,
     tool_inference_label,
@@ -60,6 +64,102 @@ def test_list_model_presets_reads_manifest(tmp_path: Path):
     assert presets == [format_model_preset(record)]
     assert preset_display_name(presets[0]) == "AD_Patchwork_Bottle"
     assert preset_record_id(presets[0]) == "abc"
+
+
+def test_list_model_presets_excludes_object_detection(tmp_path: Path):
+    manifest = tmp_path / "manifest.json"
+    thresholds = tmp_path / "thresholds.json"
+    store = ModelStore(manifest, thresholds)
+    od_weights = tmp_path / "od.pt"
+    od_weights.write_bytes(b"od")
+    ad_weights = tmp_path / "ad.pth"
+    ad_weights.write_bytes(b"ad")
+
+    store.add(
+        ModelRecord(
+            id="od-1",
+            name="OD Model",
+            method="yolo",
+            category="object_detection",
+            created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+            num_train_images=1,
+            threshold=0.5,
+            weights_path=str(od_weights),
+            source_data_path=None,
+            is_active=True,
+        )
+    )
+    ad_record = _record(record_id="ad-1", name="AD Model", weights_path=str(ad_weights))
+    store.add(ad_record)
+
+    presets = list_model_presets(store=store)
+    assert len(presets) == 1
+    assert presets[0] == format_model_preset(ad_record)
+    assert preset_matches_module(presets[0], ANOMALY_DETECTION_MODULE, store=store)
+    assert not preset_matches_module(presets[0], "object_detection", store=store)
+
+
+def test_list_detection_model_presets_excludes_anomaly_detection(tmp_path: Path):
+    manifest = tmp_path / "manifest.json"
+    thresholds = tmp_path / "thresholds.json"
+    store = ModelStore(manifest, thresholds)
+    od_weights = tmp_path / "od.pt"
+    od_weights.write_bytes(b"od")
+    ad_weights = tmp_path / "ad.pth"
+    ad_weights.write_bytes(b"ad")
+
+    od_record = ModelRecord(
+        id="od-1",
+        name="OD Model",
+        method="yolo",
+        category="object_detection",
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        num_train_images=1,
+        threshold=0.5,
+        weights_path=str(od_weights),
+        source_data_path=None,
+        is_active=True,
+    )
+    store.add(od_record)
+    store.add(_record(record_id="ad-1", name="AD Model", weights_path=str(ad_weights)))
+
+    presets = list_detection_model_presets(store=store)
+    assert len(presets) == 1
+    assert presets[0] == format_model_preset(od_record)
+
+
+def test_normalize_tool_inference_config_rejects_detection_preset(tmp_path: Path):
+    from core.tools.registry import normalize_tool_inference_config
+
+    manifest = tmp_path / "manifest.json"
+    thresholds = tmp_path / "thresholds.json"
+    store = ModelStore(manifest, thresholds)
+    od_weights = tmp_path / "od.pt"
+    od_weights.write_bytes(b"od")
+    ad_weights = tmp_path / "ad.pth"
+    ad_weights.write_bytes(b"ad")
+
+    od_record = ModelRecord(
+        id="od-1",
+        name="OD Model",
+        method="yolo",
+        category="object_detection",
+        created_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        num_train_images=1,
+        threshold=0.5,
+        weights_path=str(od_weights),
+        source_data_path=None,
+        is_active=True,
+    )
+    store.add(od_record)
+    ad_record = _record(record_id="ad-1", name="AD Model", weights_path=str(ad_weights))
+    store.add(ad_record)
+
+    config = {"tool": "AnomalyDetection", "preset": format_model_preset(od_record)}
+    with patch("core.models.presets.default_store", return_value=store):
+        normalize_tool_inference_config(config)
+
+    assert config["preset"] == format_model_preset(ad_record)
 
 
 def test_resolve_record_for_preset_by_id(tmp_path: Path):

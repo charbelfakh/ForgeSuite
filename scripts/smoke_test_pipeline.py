@@ -23,7 +23,8 @@ from core.pipeline.graph import Edge, PipelineGraph
 from core.pipeline.node import (
     CombineNode,
     ConstantThresholdNode,
-    CropRoiNode,
+    CropNode,
+    RoiRectangleNode,
     SourceImageNode,
     ThresholdVerdictNode,
     ToolInferenceNode,
@@ -44,24 +45,27 @@ def build_graph() -> PipelineGraph:
 
     graph = PipelineGraph()
     graph.add_node(SourceImageNode("src", image))
-    graph.add_node(CropRoiNode("crop", roi))
+    graph.add_node(RoiRectangleNode("roi", roi))
+    graph.add_node(CropNode("crop"))
     graph.add_node(ToolInferenceNode("infer_a", tool_a))
     graph.add_node(ToolInferenceNode("infer_b", tool_b))
     graph.add_node(ConstantThresholdNode("thr_a", threshold_a))
     graph.add_node(ConstantThresholdNode("thr_b", threshold_b))
     graph.add_node(ThresholdVerdictNode("verdict_a", threshold=threshold_a))
     graph.add_node(ThresholdVerdictNode("verdict_b", threshold=threshold_b))
-    graph.add_node(CombineNode("combine", mode="any_defect"))
+    graph.add_node(CombineNode("combine", mode="all_pass"))
 
     graph.add_edge(Edge("src", "image", "crop", "image"))
-    graph.add_edge(Edge("crop", "roi_image", "infer_a", "roi_image"))
-    graph.add_edge(Edge("crop", "roi_image", "infer_b", "roi_image"))
+    graph.add_edge(Edge("src", "image", "roi", "image"))
+    graph.add_edge(Edge("roi", "roi", "crop", "roi"))
+    graph.add_edge(Edge("crop", "image", "infer_a", "image"))
+    graph.add_edge(Edge("crop", "image", "infer_b", "image"))
     graph.add_edge(Edge("infer_a", "score", "verdict_a", "score"))
     graph.add_edge(Edge("infer_b", "score", "verdict_b", "score"))
     graph.add_edge(Edge("thr_a", "threshold", "verdict_a", "threshold"))
     graph.add_edge(Edge("thr_b", "threshold", "verdict_b", "threshold"))
-    graph.add_edge(Edge("verdict_a", "verdict", "combine", "verdict"))
-    graph.add_edge(Edge("verdict_b", "verdict", "combine", "verdict"))
+    graph.add_edge(Edge("verdict_a", "verdict", "combine", "verdict_a"))
+    graph.add_edge(Edge("verdict_b", "verdict", "combine", "verdict_b"))
     return graph
 
 
@@ -112,7 +116,7 @@ def main() -> int:
         print(f"  dummy score: {score.data:.6f}")
         print(f"  verdict_a (thr=0.99): {branch_a.data}")
         print(f"  verdict_b (thr=0.01): {branch_b.data}")
-        print(f"  combined (any_defect): {combine.data}")
+        print(f"  combined (all_pass): {combine.data}")
         expected = branch_a.data and branch_b.data
         print(f"  expected combined: {expected}")
         assert combine.data is expected

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional
 
 import cv2
 import numpy as np
@@ -22,7 +21,7 @@ def run_dummy(roi_bgr: np.ndarray) -> tuple[float, np.ndarray]:
 @dataclass
 class DummyLoadedTool:
     image_size: int = 256
-    default_threshold: Optional[float] = 0.5
+    default_threshold: float | None = 0.5
 
     def infer(self, roi_bgr: np.ndarray) -> tuple[float, np.ndarray]:
         return run_dummy(roi_bgr)

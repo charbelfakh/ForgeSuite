@@ -10,12 +10,14 @@ import pytest
 
 from core import NormRect, crop_norm, verdict_passed
 from core.pipeline.executor import execute
-from core.pipeline.graph import Edge, PipelineCycleError, PipelineGraph
+from core.pipeline.graph import Edge, PipelineCycleError, PipelineGraph, PipelineGraphError
 from core.pipeline.node import (
     CombineNode,
     ConstantThresholdNode,
-    CropRoiNode,
+    CropNode,
     Node,
+    RoiRectangleNode,
+    ScoreOutputNode,
     SourceImageNode,
     ThresholdVerdictNode,
     ToolInferenceNode,
@@ -46,6 +48,17 @@ def _dummy_score(image: np.ndarray) -> float:
 
 def _default_roi() -> NormRect:
     return NormRect(0.1, 0.1, 0.6, 0.6)
+
+
+def _add_crop_nodes(graph: PipelineGraph, roi: NormRect, *, crop_id: str = "crop", roi_id: str = "roi") -> None:
+    graph.add_node(RoiRectangleNode(roi_id, roi))
+    graph.add_node(CropNode(crop_id))
+
+
+def _wire_crop(graph: PipelineGraph, src_id: str, roi_id: str, crop_id: str) -> None:
+    graph.add_edge(Edge(src_id, "image", crop_id, "image"))
+    graph.add_edge(Edge(src_id, "image", roi_id, "image"))
+    graph.add_edge(Edge(roi_id, "roi", crop_id, "roi"))
 
 
 class RecordStartNode(Node):
@@ -84,7 +97,7 @@ class RecordStartNode(Node):
 
 class FailingNode(Node):
     def __init__(self, node_id: str):
-        super().__init__(node_id, node_id, {"roi_image": "roi_image"}, {"roi_image": "roi_image"})
+        super().__init__(node_id, node_id, {"image": "image"}, {"image": "image"})
 
     def run(self, inputs: dict[str, PipelineValue | list[PipelineValue]]) -> dict[str, PipelineValue]:
         raise RuntimeError("boom")
@@ -108,13 +121,13 @@ def test_sequential_chain_produces_final_score():
 
     graph = PipelineGraph()
     graph.add_node(SourceImageNode("src", image))
-    graph.add_node(CropRoiNode("crop", roi))
+    _add_crop_nodes(graph, roi)
     graph.add_node(ToolInferenceNode("infer", tool))
     graph.add_node(ConstantThresholdNode("thr", 0.5))
     graph.add_node(ThresholdVerdictNode("verdict", threshold=0.5))
 
-    graph.add_edge(Edge("src", "image", "crop", "image"))
-    graph.add_edge(Edge("crop", "roi_image", "infer", "roi_image"))
+    _wire_crop(graph, "src", "roi", "crop")
+    graph.add_edge(Edge("crop", "image", "infer", "image"))
     graph.add_edge(Edge("infer", "score", "verdict", "score"))
     graph.add_edge(Edge("thr", "threshold", "verdict", "threshold"))
 
@@ -126,7 +139,7 @@ def test_sequential_chain_produces_final_score():
     assert not result.failed_nodes
     assert not result.skipped_nodes
     assert result.total_last_run_ms >= 0
-    for node_id in ("src", "crop", "infer", "thr", "verdict"):
+    for node_id in ("src", "roi", "crop", "infer", "thr", "verdict"):
         assert graph.nodes[node_id].last_run_ms is not None
         assert graph.nodes[node_id].last_run_ms >= 0
     assert result.node_run_ms[node_id] == graph.nodes[node_id].last_run_ms
@@ -141,13 +154,13 @@ def test_execute_records_runtime_for_failed_and_skipped_nodes():
 
     graph = PipelineGraph()
     graph.add_node(SourceImageNode("src", image))
-    graph.add_node(CropRoiNode("crop", roi))
+    _add_crop_nodes(graph, roi)
     graph.add_node(FailingNode("fail"))
     graph.add_node(ToolInferenceNode("downstream", get_tool("Dummy").load(ToolLoadContext.from_preset("default"))))
 
-    graph.add_edge(Edge("src", "image", "crop", "image"))
-    graph.add_edge(Edge("crop", "roi_image", "fail", "roi_image"))
-    graph.add_edge(Edge("fail", "roi_image", "downstream", "roi_image"))
+    _wire_crop(graph, "src", "roi", "crop")
+    graph.add_edge(Edge("crop", "image", "fail", "image"))
+    graph.add_edge(Edge("fail", "image", "downstream", "image"))
 
     result = execute(graph)
     assert graph.nodes["src"].last_run_ms is not None
@@ -157,7 +170,9 @@ def test_execute_records_runtime_for_failed_and_skipped_nodes():
     assert result.node_run_ms["fail"] is None
     assert result.node_run_ms["downstream"] is None
     assert result.total_last_run_ms == (
-        graph.nodes["src"].last_run_ms + graph.nodes["crop"].last_run_ms
+        graph.nodes["src"].last_run_ms
+        + graph.nodes["roi"].last_run_ms
+        + graph.nodes["crop"].last_run_ms
     )
 
 
@@ -178,7 +193,7 @@ def test_parallel_branches_combine_verdict(threshold_a, threshold_b, expected_pa
 
     graph = PipelineGraph()
     graph.add_node(SourceImageNode("src", image))
-    graph.add_node(CropRoiNode("crop", roi))
+    _add_crop_nodes(graph, roi)
     graph.add_node(ToolInferenceNode("infer_a", tool_a))
     graph.add_node(ToolInferenceNode("infer_b", tool_b))
     graph.add_node(ConstantThresholdNode("thr_a", threshold_a))
@@ -187,15 +202,15 @@ def test_parallel_branches_combine_verdict(threshold_a, threshold_b, expected_pa
     graph.add_node(ThresholdVerdictNode("verdict_b", threshold=threshold_b))
     graph.add_node(CombineNode("combine", mode="any_defect"))
 
-    graph.add_edge(Edge("src", "image", "crop", "image"))
-    graph.add_edge(Edge("crop", "roi_image", "infer_a", "roi_image"))
-    graph.add_edge(Edge("crop", "roi_image", "infer_b", "roi_image"))
+    _wire_crop(graph, "src", "roi", "crop")
+    graph.add_edge(Edge("crop", "image", "infer_a", "image"))
+    graph.add_edge(Edge("crop", "image", "infer_b", "image"))
     graph.add_edge(Edge("infer_a", "score", "verdict_a", "score"))
     graph.add_edge(Edge("infer_b", "score", "verdict_b", "score"))
     graph.add_edge(Edge("thr_a", "threshold", "verdict_a", "threshold"))
     graph.add_edge(Edge("thr_b", "threshold", "verdict_b", "threshold"))
-    graph.add_edge(Edge("verdict_a", "verdict", "combine", "verdict"))
-    graph.add_edge(Edge("verdict_b", "verdict", "combine", "verdict"))
+    graph.add_edge(Edge("verdict_a", "verdict", "combine", "verdict_a"))
+    graph.add_edge(Edge("verdict_b", "verdict", "combine", "verdict_b"))
 
     result = execute(graph)
     branch_a = result.outputs["verdict_a"]["verdict"].data
@@ -204,6 +219,40 @@ def test_parallel_branches_combine_verdict(threshold_a, threshold_b, expected_pa
     assert branch_b is verdict_passed(score, threshold_b)
     assert result.outputs["combine"]["verdict"].data is (branch_a and branch_b)
     assert result.outputs["combine"]["verdict"].data is expected_pass
+
+
+class _ConstVerdictNode(Node):
+    """Test-only source emitting a fixed verdict on a single output port."""
+
+    def __init__(self, node_id: str, passed: bool):
+        super().__init__(node_id, "Const Verdict", {}, {"verdict": "verdict"})
+        self._passed = bool(passed)
+
+    def run(self, inputs):
+        return {"verdict": PipelineValue("verdict", self._passed)}
+
+
+@pytest.mark.parametrize(
+    "mode, branch_a, branch_b, expected",
+    [
+        ("all_pass", True, True, True),
+        ("all_pass", True, False, False),
+        ("all_pass", False, False, False),
+        ("any_pass", True, False, True),
+        ("any_pass", False, False, False),
+        ("any_defect", True, False, False),  # legacy alias → all_pass (AND)
+    ],
+)
+def test_combine_verdict_modes(mode, branch_a, branch_b, expected):
+    graph = PipelineGraph()
+    graph.add_node(_ConstVerdictNode("va", branch_a))
+    graph.add_node(_ConstVerdictNode("vb", branch_b))
+    graph.add_node(CombineNode("combine", mode=mode))
+    graph.add_edge(Edge("va", "verdict", "combine", "verdict_a"))
+    graph.add_edge(Edge("vb", "verdict", "combine", "verdict_b"))
+
+    result = execute(graph)
+    assert result.outputs["combine"]["verdict"].data is expected
 
 
 def test_cycle_detection_raises_before_execution():
@@ -225,13 +274,13 @@ def test_failed_node_skips_dependents():
 
     graph = PipelineGraph()
     graph.add_node(SourceImageNode("src", image))
-    graph.add_node(CropRoiNode("crop", roi))
+    _add_crop_nodes(graph, roi)
     graph.add_node(FailingNode("fail"))
     graph.add_node(ToolInferenceNode("downstream", get_tool("Dummy").load(ToolLoadContext.from_preset("default"))))
 
-    graph.add_edge(Edge("src", "image", "crop", "image"))
-    graph.add_edge(Edge("crop", "roi_image", "fail", "roi_image"))
-    graph.add_edge(Edge("fail", "roi_image", "downstream", "roi_image"))
+    _wire_crop(graph, "src", "roi", "crop")
+    graph.add_edge(Edge("crop", "image", "fail", "image"))
+    graph.add_edge(Edge("fail", "image", "downstream", "image"))
 
     result = execute(graph)
     assert "fail" in result.failed_nodes
@@ -249,19 +298,19 @@ def test_failure_does_not_affect_independent_sibling_branch():
 
     graph = PipelineGraph()
     graph.add_node(SourceImageNode("src", image))
-    graph.add_node(CropRoiNode("crop", roi))
+    _add_crop_nodes(graph, roi)
     graph.add_node(FailingNode("fail"))
     graph.add_node(ToolInferenceNode("infer", tool))
     graph.add_node(ConstantThresholdNode("thr", threshold))
     graph.add_node(ThresholdVerdictNode("verdict", threshold=threshold))
     graph.add_node(ToolInferenceNode("fail_after", get_tool("Dummy").load(ToolLoadContext.from_preset("default"))))
 
-    graph.add_edge(Edge("src", "image", "crop", "image"))
-    graph.add_edge(Edge("crop", "roi_image", "fail", "roi_image"))
-    graph.add_edge(Edge("crop", "roi_image", "infer", "roi_image"))
+    _wire_crop(graph, "src", "roi", "crop")
+    graph.add_edge(Edge("crop", "image", "fail", "image"))
+    graph.add_edge(Edge("crop", "image", "infer", "image"))
     graph.add_edge(Edge("infer", "score", "verdict", "score"))
     graph.add_edge(Edge("thr", "threshold", "verdict", "threshold"))
-    graph.add_edge(Edge("fail", "roi_image", "fail_after", "roi_image"))
+    graph.add_edge(Edge("fail", "image", "fail_after", "image"))
 
     result = execute(graph)
     expected_verdict = verdict_passed(score, threshold)
@@ -286,11 +335,11 @@ def test_compute_levels_directly():
     graph.add_node(MinimalNode("b", {}, {"out": "token"}))
     graph.add_node(MinimalNode("c", {"in": "token"}, {"out": "token"}))
     graph.add_node(MinimalNode("d", {"in": "token"}, {"out": "token"}))
-    graph.add_node(MinimalNode("e", {"in": "token"}, {}))
+    graph.add_node(MinimalNode("e", {"left": "token", "right": "token"}, {"out": "token"}))
     graph.add_edge(Edge("a", "out", "c", "in"))
     graph.add_edge(Edge("b", "out", "d", "in"))
-    graph.add_edge(Edge("c", "out", "e", "in"))
-    graph.add_edge(Edge("d", "out", "e", "in"))
+    graph.add_edge(Edge("c", "out", "e", "left"))
+    graph.add_edge(Edge("d", "out", "e", "right"))
 
     levels = graph.compute_levels()
     assert levels[0] == ["a", "b"]
@@ -323,6 +372,18 @@ def test_execution_respects_dependency_levels():
 def test_edge_kind_mismatch_rejected():
     graph = PipelineGraph()
     graph.add_node(SourceImageNode("src", _solid_bgr()))
-    graph.add_node(ToolInferenceNode("infer", get_tool("Dummy").load(ToolLoadContext.from_preset("default"))))
+    graph.add_node(ScoreOutputNode("score_out"))
     with pytest.raises(PipelineTypeError):
-        graph.add_edge(Edge("src", "image", "infer", "roi_image"))
+        graph.add_edge(Edge("src", "image", "score_out", "score"))
+
+
+def test_duplicate_input_port_rejected():
+    graph = PipelineGraph()
+    graph.add_node(SourceImageNode("src", _solid_bgr()))
+    graph.add_node(CropNode("crop"))
+    graph.add_node(RoiRectangleNode("roi", _default_roi()))
+    _wire_crop(graph, "src", "roi", "crop")
+    graph.add_node(ToolInferenceNode("infer", get_tool("Dummy").load(ToolLoadContext.from_preset("default"))))
+    graph.add_edge(Edge("crop", "image", "infer", "image"))
+    with pytest.raises(PipelineGraphError):
+        graph.add_edge(Edge("crop", "image", "infer", "image"))
