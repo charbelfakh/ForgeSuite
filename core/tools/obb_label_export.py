@@ -10,7 +10,7 @@ from typing import Any
 
 import cv2
 
-from core.models.locations import manifest_path, thresholds_path
+from core.models.locations import manifest_path
 from core.models.presets import resolve_record_for_preset
 from core.models.records import ModelRecord
 from core.models.store import ModelStore
@@ -87,7 +87,7 @@ def _resolve_model_record(
             task="obb",
         )
 
-    registry = store or ModelStore(manifest_path(), thresholds_path())
+    registry = store or ModelStore(manifest_path())
     by_preset = resolve_record_for_preset(raw, store=registry)
     if by_preset is not None:
         return by_preset

@@ -6,9 +6,13 @@ import base64
 import math
 import os
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
+
+if TYPE_CHECKING:
+    from core import NormRect
 
 
 @dataclass(frozen=True)

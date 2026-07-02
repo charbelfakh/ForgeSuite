@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from core import help_content as hc
 from core.models.modules import MODULES
 from core.pipeline.specs import NODE_SPECS
@@ -32,9 +30,14 @@ def test_every_model_has_a_help_page():
 
 
 def test_overview_and_getting_started_exist():
-    for tid in ("overview", "getting-started"):
+    for tid in ("overview", "getting-started", "forgeassist"):
         topic = hc.topic(tid)
         assert topic is not None and topic.body_html
+
+
+def test_forgeassist_guide_is_in_outline():
+    titles = [node.title for node in hc.help_outline()]
+    assert any("ForgeAssist" in title for title in titles)
 
 
 def test_all_related_ids_resolve():

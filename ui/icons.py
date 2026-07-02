@@ -5,7 +5,11 @@ from __future__ import annotations
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
 
-from ui.theme import ACCENT, ACCENT_BLUE, ERROR, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY
+from ui.theme import (
+    TEXT_MUTED,
+    TEXT_PRIMARY,
+    TEXT_SECONDARY,
+)
 
 
 def _draw_play(painter: QPainter, rect: QRectF, color: QColor) -> None:
@@ -625,7 +629,6 @@ def _draw_caliper_distance(painter: QPainter, rect: QRectF, color: QColor) -> No
 def _draw_caliper_angle(painter: QPainter, rect: QRectF, color: QColor) -> None:
     # Two lines meeting at a vertex with an arc → angle measurement.
     s = rect.width()
-    import math
     cx, cy = s * 0.38, s * 0.68
     painter.setPen(_palette_pen(color, 1.8))
     painter.drawLine(QPointF(cx, cy), QPointF(cx + s * 0.44, cy))

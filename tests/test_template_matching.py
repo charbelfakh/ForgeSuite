@@ -10,6 +10,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 import pytest
+from _helpers import (
+    orb_params_for_fixtures,
+    place_template,
+    prepare_test_artifact,
+    textured_template,
+)
 
 from core.models.modules import (
     DEFAULT_MODULE,
@@ -36,7 +42,6 @@ from core.pipeline.serialization import (
 from core.pipeline.specs import validate_node_connection
 from core.pipeline.types import PipelineValue
 from core.template_matching import (
-    OrbDetectorParams,
     default_orb_params,
     encode_image_b64,
     match,
@@ -47,7 +52,6 @@ from core.template_matching import (
 from core.tools.base import ToolLoadContext
 from core.tools.registry import TEMPLATE_MATCHING_TOOL, get_tool
 from core.tools.template_matching_tool import TemplateMatchingTool
-from _helpers import orb_params_for_fixtures, place_template, prepare_test_artifact, textured_template
 
 
 def _template_config(template: np.ndarray, **overrides) -> dict:

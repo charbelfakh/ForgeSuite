@@ -56,7 +56,10 @@ def test_circle_and_freehand_crop():
 
 
 def test_migrate_crop_roi_document():
-    from core.pipeline.serialization import PipelineDocument, SerializedEdge, SerializedNode, document_from_dict
+    from core.pipeline.serialization import (
+        SerializedEdge,
+        document_from_dict,
+    )
 
     payload = {
         "version": 1,

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 
-import importlib.util
 import numpy as np
 import pytest
 
@@ -13,8 +13,9 @@ import pytest
 def qapp():
     if importlib.util.find_spec("PySide6") is None:
         pytest.skip("PySide6 not installed")
-    from PySide6.QtWidgets import QApplication
     import sys
+
+    from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     if app is None:
@@ -209,7 +210,6 @@ def test_normalize_node_config_infers_folder_source(tmp_path):
 def test_bgr_with_roi_overlay_draws_on_source():
     import numpy as np
 
-    from core import NormRect
     from ui.pipeline.result_visual import bgr_with_roi_overlay
 
     bgr = np.zeros((100, 200, 3), dtype=np.uint8)
@@ -291,7 +291,12 @@ def test_validate_node_connection_rejects_unknown_port():
 
 @pytest.mark.skipif(importlib.util.find_spec("PySide6") is None, reason="PySide6 not installed")
 def test_edge_connection_is_selectable_and_has_wide_hit_area(qapp):
-    from ui.pipeline.canvas import EDGE_HIT_WIDTH, EdgeGraphicsItem, NodeGraphicsItem, PipelineCanvasScene
+    from ui.pipeline.canvas import (
+        EDGE_HIT_WIDTH,
+        EdgeGraphicsItem,
+        NodeGraphicsItem,
+        PipelineCanvasScene,
+    )
 
     scene = PipelineCanvasScene()
     source = NodeGraphicsItem("src", "SourceImageNode")

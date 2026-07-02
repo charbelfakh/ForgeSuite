@@ -11,7 +11,7 @@ Qt concepts used here:
 from __future__ import annotations
 
 import uuid
-from typing import Callable, Optional
+from typing import Callable
 
 from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, Qt, Signal
 from PySide6.QtGui import QCursor
@@ -36,10 +36,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core.models.locations import app_base_dir
 from core.models.modules import DEFAULT_MODULE
 from core.models.records import TrainConfig
 from core.models.store import ModelStoreError
-from core.models.locations import app_base_dir
 from ui.help_hover import HelpHoverController
 from ui.viewmodels.models_tab_vm import ModelsTabViewModel
 

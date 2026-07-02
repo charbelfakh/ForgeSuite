@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -48,7 +49,10 @@ from core.pipeline.serialization import (
     document_to_dict,
 )
 from core.tools.base import ToolLoadContext
-from core.tools.object_detection_tool import ObjectDetectionLoadedTool, ObjectDetectionTool
+from core.tools.object_detection_tool import (
+    ObjectDetectionLoadedTool,
+    ObjectDetectionTool,
+)
 from core.tools.yolo_trainer import (
     DummyDetectionTrainer,
     YoloTrainer,
@@ -210,8 +214,7 @@ def test_dummy_detection_trainer_registers_active_record(tmp_path: Path):
         is_active=True,
     )
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     store.add(record)
     store.set_active(record.id)
 
@@ -223,22 +226,20 @@ def test_dummy_detection_trainer_registers_active_record(tmp_path: Path):
 
 def test_model_store_round_trips_classes(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     weights = tmp_path / "best.pt"
     weights.write_bytes(b"weights")
     record = _record(weights)
     store.add(record)
 
-    reloaded = ModelStore(manifest, thresholds).get(record.id)
+    reloaded = ModelStore(manifest).get(record.id)
     assert reloaded is not None
     assert reloaded.classes == ["screw", "nut"]
 
 
 def test_resolve_active_model_includes_classes(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     weights = tmp_path / "best.pt"
     weights.write_bytes(b"weights")
     record = _record(weights)
@@ -249,7 +250,6 @@ def test_resolve_active_model_includes_classes(tmp_path: Path):
         "object_detection",
         "yolo",
         manifest=manifest,
-        thresholds=thresholds,
         base_dir=tmp_path,
     )
     assert resolution.source == "manifest"
@@ -397,8 +397,7 @@ def test_pipeline_serialization_round_trip(tmp_path: Path, monkeypatch):
     from core.models.store import ModelStore
 
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     weights = tmp_path / "best.pt"
     weights.write_bytes(b"weights")
     record = _record(weights)
@@ -496,7 +495,7 @@ def test_object_detection_tool_load_prepare_once(tmp_path: Path):
 
     load_mock.assert_called_once_with(str(weights))
     image = np.zeros((32, 32, 3), dtype=np.uint8)
-    with patch.object(tool, "detect", wraps=tool.detect) as detect_mock:
+    with patch.object(tool, "detect", wraps=tool.detect):
         with patch(
             "core.tools.object_detection_tool.run_detection",
             return_value=[],
@@ -509,8 +508,7 @@ def test_object_detection_tool_load_prepare_once(tmp_path: Path):
 
 def test_list_detection_model_presets_filters_category(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     od_weights = tmp_path / "od.pt"
     od_weights.write_bytes(b"od")
     ad_weights = tmp_path / "ad.pth"
@@ -543,8 +541,7 @@ def test_normalize_object_detection_config_uses_active_model(tmp_path: Path):
     from core.tools.registry import normalize_object_detection_config
 
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     weights = tmp_path / "best.pt"
     weights.write_bytes(b"weights")
     record = _record(weights)
@@ -565,8 +562,7 @@ def test_build_runtime_node_resolves_empty_preset_from_active(tmp_path: Path, mo
     from core.tools.object_detection_tool import ObjectDetectionLoadedTool
 
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     weights = tmp_path / "best.pt"
     weights.write_bytes(b"weights")
     record = _record(weights)
@@ -628,6 +624,37 @@ def test_load_yolo_predictor_rejects_dummy_weights(tmp_path: Path, monkeypatch):
         from core.tools.object_detection_tool import _load_yolo_predictor
 
         _load_yolo_predictor(str(weights))
+
+
+def test_load_yolo_predictor_caches_by_weights_file(tmp_path: Path, monkeypatch):
+    import core.tools.object_detection_tool as odt
+
+    weights = tmp_path / "best.pt"
+    weights.write_bytes(b"weights")
+    calls = {"n": 0}
+
+    def _fake_build(path):
+        calls["n"] += 1
+        return (odt._YoloPredictor(_model=object()), ["a"])
+
+    monkeypatch.setattr(odt, "_build_yolo_predictor", _fake_build)
+    odt.clear_object_detection_model_cache()
+
+    first = odt._load_yolo_predictor(str(weights))
+    second = odt._load_yolo_predictor(str(weights))
+    assert first is second  # reused from cache
+    assert calls["n"] == 1  # built only once
+
+    # A retrained file at the same path (new mtime) invalidates the entry.
+    weights.write_bytes(b"weights-v2")
+    os.utime(weights, (weights.stat().st_atime, weights.stat().st_mtime + 5))
+    third = odt._load_yolo_predictor(str(weights))
+    assert third is not first
+    assert calls["n"] == 2
+
+    odt.clear_object_detection_model_cache()
+    odt._load_yolo_predictor(str(weights))
+    assert calls["n"] == 3  # cache cleared → rebuilt
 
 
 def test_create_trainer_routes_object_detection(tmp_path: Path, monkeypatch):
@@ -928,7 +955,6 @@ def test_yolo_trainer_reads_class_names_from_data_yaml_not_dialog(tmp_path: Path
 
 def test_model_store_migrates_missing_task_to_detect(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
     weights = tmp_path / "best.pt"
     weights.write_bytes(b"weights")
     manifest.write_text(
@@ -951,7 +977,7 @@ def test_model_store_migrates_missing_task_to_detect(tmp_path: Path):
         ),
         encoding="utf-8",
     )
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     record = store.get("legacy-od")
     assert record is not None
     assert record.task == "detect"

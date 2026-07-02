@@ -10,9 +10,6 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
-# OpenCV HSV ranges: H 0-179, S 0-255, V 0-255.
-HSV_MAX = (179, 255, 255)
-
 
 def color_mask(
     bgr: np.ndarray,

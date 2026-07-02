@@ -7,8 +7,12 @@ import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+
+if TYPE_CHECKING:
+    from core.models.records import ModelRecord
 
 pytestmark = pytest.mark.skipif(
     importlib.util.find_spec("PySide6") is None,
@@ -18,8 +22,9 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def qapp():
-    from PySide6.QtWidgets import QApplication
     import sys
+
+    from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     if app is None:
@@ -67,8 +72,7 @@ def _make_vm(tmp_path: Path):
     from ui.viewmodels.models_tab_vm import ModelsTabViewModel
 
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     store.add(_record(record_id="rec-1", name="alpha"))
     store.add(_record(record_id="rec-2", name="beta", is_active=True))
 

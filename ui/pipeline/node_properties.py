@@ -2,46 +2,34 @@
 
 from __future__ import annotations
 
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
+
+if TYPE_CHECKING:
+    import numpy as np
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QHBoxLayout,
     QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QMessageBox,
     QPushButton,
     QSpinBox,
-    QListWidget,
-    QListWidgetItem,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from PySide6.QtGui import QPixmap
-
 from core import USE_DUMMY
-from core.template_matching import (
-    apply_template_polygon_to_config,
-    resolve_template_bgr,
-    template_polygon_from_config,
-)
-from ui.pipeline.template_picker_dialog import open_template_pattern_picker
-from core.tools.base import ToolLoadContext
-from core.tools.registry import (
-    ANOMALY_DETECTION_TOOL,
-    OBJECT_DETECTION_TOOL,
-    get_tool,
-    normalize_tool_inference_config,
-    normalize_object_detection_config,
-)
 from core.models.presets import (
     OBJECT_DETECTION_MODULE,
     list_detection_model_presets,
@@ -50,10 +38,24 @@ from core.models.presets import (
     resolve_record_for_preset,
 )
 from core.object_detection import DEFAULT_CONFIDENCE_THRESHOLD
-from ui.pipeline.source_image import list_folder_images
-from core.roi import ROI_COMBINE_NODE, is_roi_node_type
 from core.pipeline.specs import hidden_params_for_mode, mode_choices, mode_field_for
+from core.roi import ROI_COMBINE_NODE, is_roi_node_type
+from core.template_matching import (
+    apply_template_polygon_to_config,
+    resolve_template_bgr,
+    template_polygon_from_config,
+)
+from core.tools.base import ToolLoadContext
+from core.tools.registry import (
+    ANOMALY_DETECTION_TOOL,
+    OBJECT_DETECTION_TOOL,
+    get_tool,
+    normalize_object_detection_config,
+    normalize_tool_inference_config,
+)
 from ui.pipeline.canvas import normalize_node_id_candidate
+from ui.pipeline.source_image import list_folder_images
+from ui.pipeline.template_picker_dialog import open_template_pattern_picker
 
 
 class _AutoSaveDialog(QDialog):

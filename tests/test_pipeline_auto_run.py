@@ -17,8 +17,9 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def qapp():
-    from PySide6.QtWidgets import QApplication
     import sys
+
+    from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     if app is None:
@@ -67,13 +68,19 @@ def test_auto_run_folder_cycles_all_images(qapp, tmp_path, monkeypatch):
             np.full((8, 8, 3), index * 40, dtype=np.uint8),
         )
 
+    from ui.app_settings import AppSettings, create_settings
     from ui.pipeline.pipeline_window import PipelineWindow
     from ui.viewmodels.pipeline_vm import PipelineViewModel
 
     vm = PipelineViewModel()
     vm._ensure_run_worker_started()
     messages: list[str] = []
-    window = PipelineWindow(status_callback=messages.append, view_model=vm)
+    # Isolated settings so a persisted pipeline workspace can't pre-populate the
+    # canvas and collide with the node ids this test creates.
+    app_settings = AppSettings(create_settings(str(tmp_path)))
+    window = PipelineWindow(
+        status_callback=messages.append, view_model=vm, app_settings=app_settings
+    )
     _build_minimal_pipeline(
         window,
         source_config={
@@ -103,13 +110,19 @@ def test_auto_run_single_file_runs_once(qapp, tmp_path, monkeypatch):
     image_path = tmp_path / "one.png"
     cv2.imwrite(str(image_path), np.zeros((8, 8, 3), dtype=np.uint8))
 
+    from ui.app_settings import AppSettings, create_settings
     from ui.pipeline.pipeline_window import PipelineWindow
     from ui.viewmodels.pipeline_vm import PipelineViewModel
 
     vm = PipelineViewModel()
     vm._ensure_run_worker_started()
     messages: list[str] = []
-    window = PipelineWindow(status_callback=messages.append, view_model=vm)
+    # Isolated settings so a persisted pipeline workspace can't pre-populate the
+    # canvas and collide with the node ids this test creates.
+    app_settings = AppSettings(create_settings(str(tmp_path)))
+    window = PipelineWindow(
+        status_callback=messages.append, view_model=vm, app_settings=app_settings
+    )
     _build_minimal_pipeline(
         window,
         source_config={

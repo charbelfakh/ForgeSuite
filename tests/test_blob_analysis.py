@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
-from core.blob_analysis import BlobInfo, detect_blobs, filter_blobs
+from core.blob_analysis import detect_blobs, filter_blobs
 from core.models.modules import (
     DEFAULT_MODULE,
     forgevision_method,
@@ -28,8 +28,8 @@ from core.pipeline.serialization import (
 )
 from core.pipeline.specs import validate_node_connection
 from core.pipeline.types import PipelineValue
-from core.tools.blob_analysis_tool import BlobAnalysisTool
 from core.tools.base import ToolLoadContext
+from core.tools.blob_analysis_tool import BlobAnalysisTool
 from core.tools.registry import BLOB_ANALYSIS_TOOL, get_tool
 
 
@@ -68,7 +68,6 @@ def test_blob_detect_node_accepts_image():
 
 
 def test_blob_detect_node_requires_image_input():
-    img = _synthetic_two_rects()
     detect = BlobDetectNode("detect")
     with pytest.raises(Exception, match="wired image"):
         detect.run({})

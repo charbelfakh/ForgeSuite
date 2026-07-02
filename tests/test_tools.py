@@ -2,21 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 import pytest
 
 from core import NormRect, run_batch
-from core.tools.base import ToolLoadContext
-from core.tools.dummy_tool import DummyTool
-from datetime import datetime, timezone
-from unittest.mock import patch
-
 from core.models.presets import format_model_preset
 from core.models.records import ModelRecord
 from core.models.store import ModelStore
+from core.tools.base import ToolLoadContext
+from core.tools.dummy_tool import DummyTool
 from core.tools.forgevision_tool import ForgeVisionTool, parse_preset
 from core.tools.registry import AVAILABLE_TOOLS, get_tool
 
@@ -45,8 +44,7 @@ def test_get_tool_unknown_raises():
 
 def test_forgevision_parse_preset_from_model_record(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     record = ModelRecord(
         id="abc",
         name="my_model",
@@ -73,8 +71,7 @@ def test_forgevision_parse_preset_legacy_key():
 
 def test_forgevision_list_presets_uses_models_tab_manifest(tmp_path: Path):
     manifest = tmp_path / "models" / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     store.add(
         ModelRecord(
             id="train-1",

@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 
 import cv2
 import numpy as np
-import pytest
-from dataclasses import replace
 
 from core.object_detection import Detection
 from core.tools.visual_axis import (

@@ -15,8 +15,9 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def qapp():
-    from PySide6.QtWidgets import QApplication
     import sys
+
+    from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     if app is None:
@@ -239,7 +240,7 @@ def test_invalidate_forgevision_models_clears_anomaly_cache(qapp):
 
 
 def test_result_for_node_after_outputs(qapp):
-    from core.pipeline.serialization import SerializedEdge, SerializedNode
+    from core.pipeline.serialization import SerializedNode
     from core.pipeline.types import PipelineValue
     from ui.viewmodels.pipeline_vm import PipelineViewModel
 
@@ -257,7 +258,7 @@ def test_result_for_node_after_outputs(qapp):
 
 
 def test_refresh_result_after_run_emits_result_changed(qapp):
-    from core.pipeline.serialization import SerializedEdge, SerializedNode
+    from core.pipeline.serialization import SerializedNode
     from core.pipeline.types import PipelineValue
     from ui.viewmodels.pipeline_vm import PipelineViewModel
 

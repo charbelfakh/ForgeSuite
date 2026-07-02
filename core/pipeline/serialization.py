@@ -8,32 +8,32 @@ from typing import Any
 
 import numpy as np
 
-from core.roi import (
-    ROI_CIRCLE,
-    ROI_FREEHAND,
-    ROI_RECTANGLE,
-    ROI_NODE_TYPE_BY_KIND,
-    default_roi_config,
-    default_roi_config_for_node,
-    is_roi_node_type,
-    normalize_roi_config,
-    normalize_roi_config_for_node,
-)
 from core.pipeline.graph import Edge, PipelineGraph, PipelineGraphError
 from core.pipeline.node import (
     BlobDetectNode,
     BlobFilterNode,
     BlobOverlayOutputNode,
+    BlurNode,
+    CalibrateMeasurementNode,
+    CalibrationConstantNode,
     CaliperAngleNode,
     CaliperDistanceNode,
-    CaliperPositionNode,
     CaliperMeasurementOutputNode,
+    CaliperPositionNode,
+    CircleFitNode,
+    ColorPresenceNode,
+    ColorThresholdNode,
     CombineNode,
     ConstantThresholdNode,
+    ContrastNode,
+    CountVerdictNode,
     CropNode,
     DisplayOutputNode,
+    FixtureNode,
     HeatmapOutputNode,
     ImageClassifyNode,
+    MathNode,
+    MorphologyNode,
     Node,
     ObjectDetectNode,
     PoseOutputNode,
@@ -41,29 +41,29 @@ from core.pipeline.node import (
     RoiCombineNode,
     RoiFreehandNode,
     RoiRectangleNode,
-    CalibrateMeasurementNode,
-    CalibrationConstantNode,
-    CountVerdictNode,
     ScoreOutputNode,
+    SourceImageNode,
+    TemplateMatchNode,
     TextMatchVerdictNode,
     TextOutputNode,
     TextReadNode,
-    BlurNode,
-    MorphologyNode,
     ThresholdImageNode,
-    ContrastNode,
-    ColorThresholdNode,
-    ColorPresenceNode,
-    CircleFitNode,
-    MathNode,
-    FixtureNode,
-    SourceImageNode,
-    TemplateMatchNode,
-    ToleranceVerdictNode,
     ThresholdVerdictNode,
+    ToleranceVerdictNode,
     ToolInferenceNode,
 )
-from core.pipeline.specs import NODE_SPECS, get_node_spec
+from core.pipeline.specs import NODE_SPECS
+from core.roi import (
+    ROI_CIRCLE,
+    ROI_FREEHAND,
+    ROI_NODE_TYPE_BY_KIND,
+    ROI_RECTANGLE,
+    default_roi_config,
+    default_roi_config_for_node,
+    is_roi_node_type,
+    normalize_roi_config,
+    normalize_roi_config_for_node,
+)
 from core.template_matching import (
     embed_template_in_config,
     normalize_template_match_config,
@@ -71,8 +71,8 @@ from core.template_matching import (
     orb_params_to_config,
 )
 from core.tools.base import LoadedTool, ToolLoadContext
-from core.tools.registry import OBJECT_DETECTION_TOOL, TEMPLATE_MATCHING_TOOL, load_tool
 from core.tools.object_detection_tool import ObjectDetectionLoadedTool
+from core.tools.registry import OBJECT_DETECTION_TOOL, TEMPLATE_MATCHING_TOOL, load_tool
 from core.tools.template_matching_tool import TemplateMatchingLoadedTool
 
 PIPELINE_VERSION = 1
@@ -698,6 +698,43 @@ def build_runtime_graph(
                 loaded_tools=loaded_tools,
             )
         )
+    for edge in doc.edges:
+        graph.add_edge(
+            Edge(edge.from_node, edge.from_port, edge.to_node, edge.to_port)
+        )
+    return graph
+
+
+class _SpecNode:
+    """Port-only stand-in for a runtime node, built from ``NODE_SPECS``.
+
+    Lets :func:`build_spec_graph` reuse ``PipelineGraph``'s wiring/kind/cycle
+    validation without constructing real nodes (which would load templates,
+    presets, and model weights).
+    """
+
+    def __init__(self, node_id: str, node_type: str, spec: dict) -> None:
+        self.id = node_id
+        self.name = spec.get("title", node_type)
+        self.input_ports: dict[str, str] = dict(spec.get("inputs", {}))
+        self.output_ports: dict[str, str] = dict(spec.get("outputs", {}))
+
+
+def build_spec_graph(doc: PipelineDocument) -> PipelineGraph:
+    """Build a ports-only graph from ``NODE_SPECS`` for *structural* validation.
+
+    Checks node types, duplicate ids, edge references, port kinds, input-port
+    occupancy, and (via the caller running ``compute_levels``) acyclicity —
+    WITHOUT loading any runtime resources (templates, presets, model weights).
+    A document that passes can be placed on the canvas even if some nodes still
+    need configuration before a run (mirroring what manual editing allows).
+    """
+    graph = PipelineGraph()
+    for node in doc.nodes:
+        spec = NODE_SPECS.get(node.type)
+        if spec is None:
+            raise PipelineGraphError(f"Unknown node type: {node.type!r}")
+        graph.add_node(_SpecNode(node.id, node.type, spec))
     for edge in doc.edges:
         graph.add_edge(
             Edge(edge.from_node, edge.from_port, edge.to_node, edge.to_port)

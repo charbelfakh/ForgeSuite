@@ -2,20 +2,9 @@
 
 from __future__ import annotations
 
-import importlib.util
-
 import numpy as np
 import pytest
 
-from core.text_reading import (
-    DummyTextEngine,
-    TextResult,
-    any_engine_available,
-    pyzbar_available,
-    read_text,
-    tesseract_available,
-    text_matches,
-)
 from core.pipeline.node import TextMatchVerdictNode, TextOutputNode, TextReadNode
 from core.pipeline.serialization import (
     PIPELINE_VERSION,
@@ -26,8 +15,21 @@ from core.pipeline.serialization import (
     document_to_dict,
     node_config_from_runtime,
 )
-from core.pipeline.specs import PALETTE_NODE_TYPES, get_node_spec, validate_node_connection
+from core.pipeline.specs import (
+    PALETTE_NODE_TYPES,
+    get_node_spec,
+    validate_node_connection,
+)
 from core.pipeline.types import PipelineValue
+from core.text_reading import (
+    DummyTextEngine,
+    TextResult,
+    any_engine_available,
+    pyzbar_available,
+    read_text,
+    tesseract_available,
+    text_matches,
+)
 
 
 def _results(*texts: str, kind: str = "ocr") -> list[TextResult]:

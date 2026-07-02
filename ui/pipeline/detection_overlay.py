@@ -10,10 +10,8 @@ from core.object_detection import Detection
 from core.tools.visual_axis import (
     object_oriented_box_corners_pixel,
     object_xy_axes_pixel,
-    principal_axis_segment_pixel,
 )
 from ui.pipeline.display_mapping import (
-    detection_axis_from_corners_display,
     detection_box_corners_display,
     detection_xy_axes_pixel,
     pixel_point_to_display,

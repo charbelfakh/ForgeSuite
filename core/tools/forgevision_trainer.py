@@ -87,9 +87,8 @@ def _build_train_loader(
     *,
     augment: bool,
 ):
-    from torch.utils.data import DataLoader
-
     from forgevision.core.dataset import EvalTransform, TrainTransform
+    from torch.utils.data import DataLoader
 
     transform = TrainTransform(image_size) if augment else EvalTransform(image_size)
     dataset = _ImagePathDataset(image_paths, transform, image_size)
@@ -103,7 +102,6 @@ def _build_train_loader(
 
 def _fit_patchcore_with_progress(method, train_loader, progress: Callable[[int, str], None]) -> None:
     import torch
-
     from forgevision.methods.patchcore.coreset import greedy_coreset_indices
     from forgevision.methods.patchcore.nn_search import nearest_neighbour_distances
 

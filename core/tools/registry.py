@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from core.tools.base import ToolAdapter, LoadedTool, ToolLoadContext
+from core.tools.base import LoadedTool, ToolAdapter, ToolLoadContext
 from core.tools.blob_analysis_tool import BlobAnalysisTool
 from core.tools.caliper_tool import CaliperTool
 from core.tools.dummy_tool import DummyTool
@@ -61,7 +61,6 @@ def normalize_tool_inference_config(config: dict) -> None:
         ANOMALY_DETECTION_MODULE,
         list_model_presets,
         preset_matches_module,
-        resolve_record_for_preset,
     )
 
     preset = str(config.get("preset", ""))

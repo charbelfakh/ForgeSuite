@@ -3,7 +3,7 @@
 Single source of truth for the in-app Help tab and the hover cards. Topics are
 keyed by stable ids:
 
-* ``overview`` / ``getting-started`` — narrative guides
+* ``overview`` / ``getting-started`` / ``forgeassist`` — narrative guides
 * ``category:<Title>``  — a palette category (mirrors ``PALETTE_SECTIONS``)
 * ``module:<NodeType>`` — one pipeline module (keys from ``NODE_SPECS``)
 * ``model:<module_id>`` — one trainable/analysis model family (keys from ``MODULES``)
@@ -644,6 +644,8 @@ select them in the module's properties.</p>
 <h3>Getting help anywhere</h3>
 <p>Hover any category, module, or model to see a quick description with a
 <b>View full help →</b> link. Right-click a node, or open its properties, for the same.</p>
+<p>Prefer to just describe what you want? <a href="forgehelp:forgeassist">ForgeAssist</a>,
+the opt-in in-app assistant, can build and run pipelines for you from plain language.</p>
 <p>New here? Start with <a href="forgehelp:getting-started">Build your first pipeline</a>.</p>
 """
 
@@ -669,8 +671,62 @@ to anything you want shown, then press <b>F5</b>.</li>
 <li>Drag from a port to another port to wire modules; matching colours mean matching types.</li>
 <li><b>Ctrl+Z / Ctrl+Y</b> undo/redo; <b>Ctrl+S / Ctrl+L</b> save/load pipelines.</li>
 <li>Double-click a module to configure it; its dialog has a <b>View full help</b> link.</li>
+<li>Prefer to describe the check in plain words? Let
+<a href="forgehelp:forgeassist">ForgeAssist</a> build it for you.</li>
 </ul>
 <p>Next: browse the <a href="forgehelp:overview">overview</a> or any category in the tree.</p>
+"""
+
+_FORGEASSIST_BODY = """
+<h2>ForgeAssist — the in-app assistant</h2>
+<p><b>ForgeAssist</b> is an AI helper that lives in a side panel of the <b>Pipeline</b> tab.
+Describe the inspection you want in plain language ("count the holes and fail if there
+aren't exactly four") and it can read, build, validate, run, and <b>edit the live canvas</b>
+for you — the same canvas you edit by hand.</p>
+
+<h3>Offline by default</h3>
+<p>ForgeStation runs offline, and ForgeAssist keeps it that way until <i>you</i> turn it on.
+With no credential the panel reads "Assistant disabled (offline)" and makes <b>zero network
+calls</b>. It only reaches out once you sign in — it is opt-in and network-gated.</p>
+
+<h3>Turning it on</h3>
+<p>Click the panel's credential button and pick one:</p>
+<ul>
+<li><b>Log in with Claude</b> — an OAuth login with your Claude subscription (Anthropic only).</li>
+<li><b>Use an API key</b> — paste a key for Claude, ChatGPT, or Gemini. ForgeAssist is
+provider-agnostic; the chooser lets you pick which one to use.</li>
+</ul>
+<p>Your credential is stored locally on this machine. Sign out at any time from the same button.</p>
+
+<h3>What it can do</h3>
+<p>ForgeAssist is deliberately limited to <b>six pipeline-scoped actions</b>: list the
+available modules, read the current pipeline, replace it, validate it, run it, and list
+presets. It has <b>no</b> access to your files, the shell, or the wider network — so it can
+only ever touch the pipeline in front of you.</p>
+<p>Every edit it makes lands as a <b>single step you can undo with Ctrl+Z</b>, and a broken
+pipeline is rejected before it ever reaches the canvas.</p>
+
+<h3>Permission modes</h3>
+<p>A mode picker in the panel controls how much freedom it has. It defaults to the cautious
+option — pick the one that matches how closely you want to supervise it:</p>
+<ul>
+<li><b>Ask questions</b> (default) — confirms with you before every edit and every run.</li>
+<li><b>Accept edits</b> — applies edits automatically, but still asks before running.</li>
+<li><b>Plan mode</b> — read-only: it can look and advise but never change or run anything.</li>
+<li><b>Auto</b> — still confirms each edit and run, for chaining steps while you stay in the loop.</li>
+<li><b>Bypass permissions</b> — applies edits and runs without asking (use with care).</li>
+</ul>
+<p>To keep costs in check, a session token budget pauses and asks before it spends beyond a
+ceiling, so a long back-and-forth can't quietly run up a bill.</p>
+
+<h3>Tips</h3>
+<ul>
+<li>Start in <b>Ask</b> or <b>Plan</b> mode until you trust a workflow, then loosen it.</li>
+<li>If an edit isn't what you wanted, <b>Ctrl+Z</b> reverts it in one step.</li>
+<li>Point it at a goal, not a recipe — "fail parts with a scratch" beats listing modules.</li>
+</ul>
+<p>New to pipelines? Read the <a href="forgehelp:overview">overview</a> first, then let
+ForgeAssist help you <a href="forgehelp:getting-started">build your first one</a>.</p>
 """
 
 
@@ -748,7 +804,12 @@ def _build_registry() -> dict[str, HelpTopic]:
     topics["getting-started"] = HelpTopic(
         "getting-started", "Build your first pipeline", "guide",
         "A five-step walkthrough for new users.",
-        _GETTING_STARTED_BODY, related=("overview",),
+        _GETTING_STARTED_BODY, related=("overview", "forgeassist"),
+    )
+    topics["forgeassist"] = HelpTopic(
+        "forgeassist", "ForgeAssist (assistant)", "guide",
+        "The opt-in, offline-by-default in-app AI assistant that can build and run pipelines.",
+        _FORGEASSIST_BODY, related=("overview", "getting-started"),
     )
 
     # Categories.
@@ -850,6 +911,7 @@ def help_outline() -> list[HelpOutlineNode]:
     nodes: list[HelpOutlineNode] = [
         HelpOutlineNode("overview", "Overview"),
         HelpOutlineNode("getting-started", "Build your first pipeline"),
+        HelpOutlineNode("forgeassist", "ForgeAssist (assistant)"),
     ]
     category_children: list[HelpOutlineNode] = []
     for title, node_types, _purpose, _flow in _CATEGORIES:

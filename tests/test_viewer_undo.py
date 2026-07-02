@@ -14,7 +14,6 @@ def test_undo_stack_push_and_restore_add():
     stack = RoiUndoStack()
     before = [_rect(0.1, 0.1, 0.2, 0.2)]
     stack.push_snapshot(before)
-    after = before + [_rect(0.5, 0.5, 0.1, 0.1)]
     restored = stack.undo()
     assert restored == before
 

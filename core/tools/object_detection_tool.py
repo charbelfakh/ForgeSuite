@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -19,6 +20,9 @@ from core.object_detection import (
 )
 from core.tools.visual_axis import refine_detection_heading_from_image
 
+if TYPE_CHECKING:
+    from core.tools.base import ToolLoadContext
+
 log = logging.getLogger(__name__)
 
 OBJECT_DETECTION_MODULE = "object_detection"
@@ -27,16 +31,24 @@ OBJECT_DETECTION_METHOD = "yolo"
 
 @dataclass
 class _YoloPredictor:
-    """Thin wrapper so inference stays testable without importing ultralytics here."""
+    """Thin wrapper so inference stays testable without importing ultralytics here.
+
+    Holds a lock so that when a predictor is shared from the process-wide cache
+    (see :func:`_load_yolo_predictor`), concurrent inference on the same YOLO model
+    — which keeps prediction state on the model object — is serialized. Distinct
+    models still run in parallel.
+    """
 
     _model: Any
+    _lock: threading.Lock = field(default_factory=threading.Lock, repr=False, compare=False)
 
     def __call__(self, bgr: np.ndarray) -> Any:
-        return self._model.predict(
-            bgr,
-            verbose=False,
-            device="cpu",
-        )
+        with self._lock:
+            return self._model.predict(
+                bgr,
+                verbose=False,
+                device="cpu",
+            )
 
 
 @dataclass
@@ -188,7 +200,44 @@ def _model_names_from_yolo(model: Any) -> list[str]:
     return []
 
 
+# Process-wide cache of loaded YOLO predictors, keyed by the weights file's
+# identity (abs path + mtime + size). The runtime graph is rebuilt every run, so
+# without this the model was reconstructed on each run; caching lets repeat runs
+# and the startup warm reuse one in-memory model. An mtime/size change (retrained
+# file at the same path) invalidates the entry automatically.
+_predictor_cache: dict[tuple[str, int, int], tuple[_YoloPredictor, list[str]]] = {}
+_predictor_cache_lock = threading.Lock()
+
+
+def _weights_cache_key(weights_path: str) -> tuple[str, int, int] | None:
+    try:
+        stat = os.stat(weights_path)
+    except OSError:
+        return None
+    return (os.path.abspath(weights_path), stat.st_mtime_ns, stat.st_size)
+
+
+def clear_object_detection_model_cache() -> None:
+    """Drop all cached YOLO predictors (call when the model registry changes)."""
+    with _predictor_cache_lock:
+        _predictor_cache.clear()
+
+
 def _load_yolo_predictor(weights_path: str) -> tuple[_YoloPredictor, list[str]]:
+    key = _weights_cache_key(weights_path)
+    if key is not None:
+        with _predictor_cache_lock:
+            hit = _predictor_cache.get(key)
+        if hit is not None:
+            return hit
+    result = _build_yolo_predictor(weights_path)
+    if key is not None:
+        with _predictor_cache_lock:
+            _predictor_cache[key] = result
+    return result
+
+
+def _build_yolo_predictor(weights_path: str) -> tuple[_YoloPredictor, list[str]]:
     from core.tools.yolo_trainer import ultralytics_available
 
     if not ultralytics_available():

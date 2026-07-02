@@ -4,12 +4,22 @@ from __future__ import annotations
 
 import copy
 import re
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 
-from PySide6.QtCore import Qt, QPointF, QRectF, QMimeData, Signal, QTimer, QSize
+if TYPE_CHECKING:
+    import numpy as np
+
+from PySide6.QtCore import QMimeData, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import (
-    QBrush, QColor, QDrag, QFont, QPainter, QPainterPath, QPainterPathStroker,
-    QPen, QPolygonF,
+    QBrush,
+    QColor,
+    QDrag,
+    QFont,
+    QPainter,
+    QPainterPath,
+    QPainterPathStroker,
+    QPen,
+    QPolygonF,
 )
 from PySide6.QtWidgets import (
     QGraphicsEllipseItem,
@@ -18,7 +28,6 @@ from PySide6.QtWidgets import (
     QGraphicsPathItem,
     QGraphicsScene,
     QGraphicsView,
-    QLabel,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -27,9 +36,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core import USE_DUMMY, NormRect
-from core.roi import ROI_COMBINE_NODE, is_roi_node_type, roi_summary
-from core.pipeline.serialization import SerializedEdge, SerializedNode, default_node_config
+from core import USE_DUMMY
+from core.pipeline.serialization import (
+    SerializedEdge,
+    SerializedNode,
+    default_node_config,
+)
 from core.pipeline.specs import (
     NODE_SPECS,
     default_node_id_prefix,
@@ -38,6 +50,7 @@ from core.pipeline.specs import (
     validate_node_connection,
 )
 from core.pipeline.types import ANY_KIND
+from core.roi import ROI_COMBINE_NODE, is_roi_node_type, roi_summary
 from core.tools.base import LoadedTool
 
 MIME_NODE_TYPE = "application/x-forgestation-node-type"
@@ -1352,7 +1365,6 @@ class PipelineCanvasScene(QGraphicsScene):
         roi_node_id: str,
         source_images: dict[str, "np.ndarray"],
     ) -> "np.ndarray":
-        import numpy as np
 
         from core.pipeline.serialization import SerializedEdge, SerializedNode
         from core.pipeline.topology import resolve_roi_picker_image
@@ -1399,32 +1411,6 @@ class PipelineCanvasView(QGraphicsView):
             self._initial_scroll_done = True
             self.horizontalScrollBar().setValue(self.horizontalScrollBar().minimum())
             self.verticalScrollBar().setValue(self.verticalScrollBar().minimum())
-
-    def fit_to_content(self, *, max_scale: float = 1.0) -> None:
-        """Frame all nodes, anchored top-left so the pipeline's start is in view.
-
-        Used after loading a pipeline/example. The graph reads left-to-right from
-        the Source node, so we pin the top-left corner to the viewport origin
-        rather than centring it.
-        """
-        rect = self._scene.itemsBoundingRect()
-        if rect.isNull() or rect.isEmpty():
-            return
-        margin = 48.0
-        rect = rect.adjusted(-margin, -margin, margin, margin)
-        self.fitInView(rect, Qt.AspectRatioMode.KeepAspectRatio)
-        # Never magnify a small graph past 1:1.
-        scale = self.transform().m11()
-        if scale > max_scale:
-            self.scale(max_scale / scale, max_scale / scale)
-        # Nudge scrollbars so the content's top-left sits at the viewport origin.
-        top_left = self.mapFromScene(rect.topLeft())
-        self.horizontalScrollBar().setValue(
-            self.horizontalScrollBar().value() + top_left.x()
-        )
-        self.verticalScrollBar().setValue(
-            self.verticalScrollBar().value() + top_left.y()
-        )
 
     def drawBackground(self, painter: QPainter, rect: QRectF) -> None:
         super().drawBackground(painter, rect)

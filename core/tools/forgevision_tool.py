@@ -2,21 +2,44 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import os
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
 import numpy as np
 
-from core.thresholds import load_threshold_from_files, parse_threshold
+from core.thresholds import load_threshold_from_files
 from core.tools.base import ToolLoadContext
 
 METHODS = ["patchwork", "autoencoder"]
 
 log = logging.getLogger(__name__)
+
+# Process-wide cache of loaded anomaly models, keyed by the weights file's identity
+# (abs path + mtime + size). The runtime graph is rebuilt every run, so without this
+# the model was reloaded each run; caching lets repeat runs and the startup warm
+# reuse one in-memory model. A retrained file at the same path invalidates the entry.
+# Anomaly runs are serialized (the executor uses max_workers=1 whenever a tool needs
+# a reload spec), so a shared adapter is never inferred on concurrently.
+_model_cache: dict[tuple[str, int, int], "ForgeVisionLoadedTool"] = {}
+_model_cache_lock = threading.Lock()
+
+
+def _weights_cache_key(weights_path) -> tuple[str, int, int] | None:
+    try:
+        stat = os.stat(weights_path)
+    except OSError:
+        return None
+    return (os.path.abspath(os.fspath(weights_path)), stat.st_mtime_ns, stat.st_size)
+
+
+def clear_forgevision_model_cache() -> None:
+    """Drop all cached anomaly models (call when the model registry changes)."""
+    with _model_cache_lock:
+        _model_cache.clear()
 
 
 def parse_preset(preset: str) -> tuple[str, str]:
@@ -156,6 +179,13 @@ class ForgeVisionTool:
                 f"Weights file missing for model {record.name!r}: {weights_path}"
             )
 
+        cache_key = _weights_cache_key(weights_path)
+        if cache_key is not None:
+            with _model_cache_lock:
+                cached = _model_cache.get(cache_key)
+            if cached is not None:
+                return cached
+
         adapter = ForgeVisionAdapter()
         # Load on CPU by default so CUDA init does not block the Qt UI thread/process.
         prev_device = os.environ.get("FORGEVISION_DEVICE")
@@ -191,8 +221,12 @@ class ForgeVisionTool:
         if threshold is None:
             log.warning(
                 "No threshold on model %s; set threshold manually", record.name)
-        return ForgeVisionLoadedTool(
+        loaded = ForgeVisionLoadedTool(
             image_size=adapter.image_size,
             default_threshold=threshold,
             _adapter=adapter,
         )
+        if cache_key is not None:
+            with _model_cache_lock:
+                _model_cache[cache_key] = loaded
+        return loaded

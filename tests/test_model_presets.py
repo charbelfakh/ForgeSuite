@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
-
-import pytest
 
 from core.models.presets import (
     ANOMALY_DETECTION_MODULE,
@@ -51,12 +48,11 @@ def _record(
 
 def test_list_model_presets_reads_manifest(tmp_path: Path):
     manifest = tmp_path / "models" / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
     weights = tmp_path / "models" / "abc" / "bottle_patchcore.pth"
     weights.parent.mkdir(parents=True)
     weights.write_bytes(b"x")
 
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     record = _record(record_id="abc", weights_path=str(weights))
     store.add(record)
 
@@ -68,8 +64,7 @@ def test_list_model_presets_reads_manifest(tmp_path: Path):
 
 def test_list_model_presets_excludes_object_detection(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     od_weights = tmp_path / "od.pt"
     od_weights.write_bytes(b"od")
     ad_weights = tmp_path / "ad.pth"
@@ -101,8 +96,7 @@ def test_list_model_presets_excludes_object_detection(tmp_path: Path):
 
 def test_list_detection_model_presets_excludes_anomaly_detection(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     od_weights = tmp_path / "od.pt"
     od_weights.write_bytes(b"od")
     ad_weights = tmp_path / "ad.pth"
@@ -132,8 +126,7 @@ def test_normalize_tool_inference_config_rejects_detection_preset(tmp_path: Path
     from core.tools.registry import normalize_tool_inference_config
 
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     od_weights = tmp_path / "od.pt"
     od_weights.write_bytes(b"od")
     ad_weights = tmp_path / "ad.pth"
@@ -164,8 +157,7 @@ def test_normalize_tool_inference_config_rejects_detection_preset(tmp_path: Path
 
 def test_resolve_record_for_preset_by_id(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     record = _record(record_id="rid-1", weights_path="models/rid-1/w.pth")
     store.add(record)
 
@@ -176,8 +168,7 @@ def test_resolve_record_for_preset_by_id(tmp_path: Path):
 
 def test_resolve_legacy_category_method_uses_active_record(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     inactive = _record(
         record_id="old",
         name="old_model",
@@ -200,8 +191,7 @@ def test_resolve_legacy_category_method_uses_active_record(tmp_path: Path):
 
 def test_tool_inference_label_hides_internal_preset_id(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     record = _record(record_id="rid-1", name="My Display Name", weights_path="w.pth")
     store.add(record)
     preset = format_model_preset(record)

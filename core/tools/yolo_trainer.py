@@ -236,6 +236,26 @@ def _default_model_weights(model_variant: str, *, task: str) -> str:
     return f"{variant}.pt"
 
 
+# Offline cache of pretrained YOLO base weights, resolved from the source tree so
+# it works regardless of the current working directory.
+_ASSETS_DIR = Path(__file__).resolve().parents[2] / "assets"
+
+
+def _resolve_base_weights(name: str) -> str:
+    """Map a base-weight filename to the bundled ``assets/`` copy when present.
+
+    Falls back to *name* unchanged so an explicit path is honoured and, when no
+    local copy exists, Ultralytics can download the weights on first use.
+    """
+    candidate = Path(name)
+    if candidate.is_file():
+        return name
+    bundled = _ASSETS_DIR / candidate.name
+    if bundled.is_file():
+        return str(bundled)
+    return name
+
+
 class DummyDetectionTrainer:
     """Stand-in trainer for object detection when ultralytics is unavailable."""
 
@@ -375,7 +395,7 @@ class YoloTrainer:
         started = time.perf_counter()
         progress(0, f"Loading {model_variant}")
 
-        model = YOLO(_default_model_weights(model_variant, task=task))
+        model = YOLO(_resolve_base_weights(_default_model_weights(model_variant, task=task)))
 
         def _on_train_epoch_end(trainer) -> None:
             current = int(getattr(trainer, "epoch", 0)) + 1

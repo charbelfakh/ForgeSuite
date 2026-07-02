@@ -6,15 +6,13 @@ import logging
 import os
 import threading
 import time
-from typing import Optional
 
 from PySide6.QtCore import QThread, Signal
 
-from core import USE_DUMMY, NormRect, run_batch
 from core.pipeline.batch import run_pipeline_batch
 from core.pipeline.executor import PipelineExecutionResult
 from core.pipeline.graph import PipelineGraph
-from core.tools.base import LoadedTool, ToolLoadContext
+from core.tools.base import ToolLoadContext
 from core.tools.registry import get_tool
 from ui.pipeline.runner import execute_with_progress
 
@@ -38,6 +36,43 @@ class ImportWarmupWorker(QThread):
             LOG.info("Warmup: ultralytics ready")
         except ImportError:
             pass
+
+
+class ModelWarmupWorker(QThread):
+    """Preload trained models into the process-wide tool caches at startup.
+
+    Loads each ``(tool_name, preset)`` sequentially so the heavy model construction
+    happens once, in the background, instead of on the first run. Because the tool
+    caches (``core.tools.*_tool``) are process-global, warming them on this thread
+    benefits runs on any thread. Failures (missing weights, backend not installed)
+    are logged and skipped — warming is best-effort and never blocks the UI.
+    """
+
+    def __init__(self, pairs: list[tuple[str, str]]):
+        super().__init__()
+        self._pairs = list(pairs)
+
+    def run(self):
+        try:
+            import torch
+
+            torch.set_num_threads(max(1, min(4, os.cpu_count() or 1)))
+        except ImportError:
+            pass
+        for tool_name, preset in self._pairs:
+            if not preset:
+                continue
+            try:
+                get_tool(tool_name).load(ToolLoadContext.from_preset(preset))
+                LOG.info("Warmup: model ready tool=%s preset=%s", tool_name, preset)
+            except Exception as exc:  # noqa: BLE001 - best-effort; lazy path still works
+                LOG.info(
+                    "Warmup: model skipped tool=%s preset=%s — %s: %s",
+                    tool_name,
+                    preset,
+                    type(exc).__name__,
+                    exc,
+                )
 
 
 class ModelLoadWorker(QThread):
@@ -69,54 +104,6 @@ class ModelLoadWorker(QThread):
                 self.preset,
                 exc_info=True,
             )
-            self.failed.emit(f"{type(e).__name__}: {e}")
-
-
-class BatchWorker(QThread):
-    progress = Signal(int, int)
-    row_ready = Signal(int, object)
-    finished_ok = Signal(object)
-    failed = Signal(str)
-
-    def __init__(
-        self,
-        loaded_tool: Optional[LoadedTool],
-        paths,
-        rois_norm: list[NormRect],
-        threshold,
-        cancel_event: threading.Event,
-    ):
-        super().__init__()
-        self.loaded_tool = loaded_tool
-        self.paths = paths
-        self.rois_norm = rois_norm
-        self.threshold = threshold
-        self.cancel_event = cancel_event
-
-    def run(self):
-        try:
-            LOG.info(
-                "Batch started images=%d rois=%d threshold=%.6f",
-                len(self.paths),
-                len(self.rois_norm),
-                self.threshold,
-            )
-            outcome = run_batch(
-                self.loaded_tool,
-                self.paths,
-                self.rois_norm,
-                self.threshold,
-                use_dummy=USE_DUMMY,
-                should_cancel=self.cancel_event.is_set,
-                on_image=lambda i, result: self.row_ready.emit(i, result),
-                on_progress=lambda done, total: self.progress.emit(done, total),
-            )
-            self.finished_ok.emit(outcome)
-        except ValueError as e:
-            LOG.error("Batch failed before processing", exc_info=True)
-            self.failed.emit(f"{type(e).__name__}: {e}")
-        except Exception as e:
-            LOG.error("Batch failed", exc_info=True)
             self.failed.emit(f"{type(e).__name__}: {e}")
 
 

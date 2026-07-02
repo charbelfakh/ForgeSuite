@@ -1,15 +1,44 @@
-pyinstaller
-ultralytics
-pillow
+# Everything beyond the minimal launch set in requirements.txt: test + lint tooling,
+# packaging, the optional feature backends, and the optional MCP / assistant SDKs.
+# Install on top of the base:  pip install -r requirements.txt -r requirements-dev.txt
+# Versions are pinned to the tested toolchain for reproducible CI runs.
+
+# Test + lint tooling.
+# pytest-xdist is REQUIRED, not optional: the pytest config (pyproject.toml) runs
+# test files in separate worker processes to isolate PySide6 / torch / matplotlib
+# native state that otherwise faults on Windows. See pyproject.toml addopts.
+pytest==9.1.1
+pytest-xdist==3.8.0
+ruff==0.15.20
+
+# Packaging.
+pyinstaller==6.21.0
+
+# Object detection / classification backend (YOLO). Lazy-imported by the app.
+ultralytics==8.4.73
+pillow==12.2.0
 
 # Optional text-reading backends (Text Read node). Lazy-imported; the app and
 # pipeline run without them (DummyTextEngine fallback finds nothing).
 # pyzbar additionally needs the native zbar shared library; pytesseract needs the
 # Tesseract OCR binary installed on the system.
-pyzbar
-pytesseract
+pyzbar==0.1.9
+pytesseract==0.3.13
 
 # Authoring-only: used by scripts/build_examples.py to generate the synthetic QR
 # and barcode sample images for the gallery demos. Not needed to run the app.
-qrcode
-python-barcode
+qrcode==8.2
+python-barcode==0.16.1
+
+# Optional integrations — kept OUT of requirements.txt so the base install ships no
+# network SDKs (offline by default; the app stays inert until a credential is set)
+# and the PyInstaller build (forgestation.spec) never bundles them.
+#   mcp          — headless MCP server (python -m mcp_server)
+#   anthropic    — ForgeAssist / Claude ("Login with Claude" OAuth or API key)
+#   openai       — ForgeAssist / ChatGPT (API key)
+#   google-genai — ForgeAssist / Gemini (API key)
+# The three assistant providers are independent — install only the one(s) you use.
+mcp==1.28.1
+anthropic==0.113.0
+openai==2.44.0
+google-genai==2.10.0

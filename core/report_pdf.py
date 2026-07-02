@@ -7,7 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from typing import Any
 
-from core.export import _resolve_results, _verdict_text, colorize_heatmap
+from core.export import ResultsInput, _resolve_results, _verdict_text, colorize_heatmap
 
 
 class PdfExportError(Exception):
@@ -20,7 +20,14 @@ def _require_reportlab():
         from reportlab.lib.pagesizes import letter
         from reportlab.lib.styles import getSampleStyleSheet
         from reportlab.lib.units import inch
-        from reportlab.platypus import Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+        from reportlab.platypus import (
+            Image,
+            Paragraph,
+            SimpleDocTemplate,
+            Spacer,
+            Table,
+            TableStyle,
+        )
         return colors, letter, getSampleStyleSheet, inch, Image, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
     except ImportError as exc:
         raise PdfExportError(

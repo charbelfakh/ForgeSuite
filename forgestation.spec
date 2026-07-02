@@ -14,6 +14,7 @@ datas = [
     (str(project_dir / "assets" / name), "assets")
     for name in (
         "forgestation.ico",
+        "forgestation_tab.ico",
         "forgestation_mark_only.png",
         "forgestation_app_icon.png",
         "forgestation_lockup.png",
@@ -53,6 +54,19 @@ for package in ("torch", "torchvision", "reportlab"):
     binaries += pkg_binaries
     hiddenimports += pkg_hidden
 
+# Optional network SDKs for ForgeAssist / the MCP server. They are lazy-imported
+# (function-level), so PyInstaller would still bundle them whenever they happen to
+# be installed in the build venv (e.g. a dev machine with requirements-dev.txt).
+# Exclude them explicitly so the frozen app ships no network SDK regardless of the
+# build environment — the app stays offline-by-default and inert without a
+# credential. See docs/assistant-panel-plan.md §Guardrails (exfil risk).
+excludes = [
+    "anthropic",
+    "openai",
+    "google.genai",
+    "mcp",
+]
+
 pathex = [str(project_dir)]
 if forgevision_dir.is_dir():
     pathex.append(str(forgevision_dir))
@@ -66,7 +80,7 @@ a = Analysis(
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=excludes,
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
     cipher=block_cipher,

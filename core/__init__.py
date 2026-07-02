@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 
 import cv2
-import logging
 import numpy as np
 
 from core.tools.base import LoadedTool, ToolLoadContext
@@ -203,7 +203,7 @@ def run_batch(
             results.append(result)
             if on_image is not None:
                 on_image(i, result)
-        except Exception as exc:
+        except Exception:
             log.warning("Skipping image in batch: %s", path, exc_info=True)
             skipped += 1
         if on_progress is not None:

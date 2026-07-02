@@ -15,7 +15,7 @@ import logging
 
 from PySide6.QtCore import QObject, Signal
 
-from core.models.records import TrainConfig, TrainResult
+from core.models.records import TrainConfig
 from core.models.trainer import Trainer
 
 LOG = logging.getLogger("forgestation")

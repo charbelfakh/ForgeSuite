@@ -23,9 +23,6 @@ logs/
 _tmp_*
 bus.jpg
 
-# Local runtime config
-thresholds.json
-
 # Local AI assistant guidance (not committed)
 CLAUDE.md
 

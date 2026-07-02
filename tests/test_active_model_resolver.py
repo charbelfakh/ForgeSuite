@@ -12,7 +12,6 @@ import pytest
 from core.models.records import ModelRecord
 from core.models.resolver import resolve_active_model
 from core.models.store import ModelStore
-from core.thresholds import write_active_threshold
 
 
 def _record(
@@ -44,7 +43,6 @@ def test_resolve_active_model_uses_manifest_record(tmp_path: Path):
     models_dir = tmp_path / "models"
     models_dir.mkdir()
     manifest = models_dir / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
 
     weights_a = models_dir / "a" / "bottle_patchcore.pth"
     weights_b = models_dir / "b" / "bottle_patchcore.pth"
@@ -53,7 +51,7 @@ def test_resolve_active_model_uses_manifest_record(tmp_path: Path):
     weights_a.write_bytes(b"weights-a")
     weights_b.write_bytes(b"weights-b")
 
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     store.add(
         _record(
             record_id="a",
@@ -75,7 +73,6 @@ def test_resolve_active_model_uses_manifest_record(tmp_path: Path):
         "anomaly_detection",
         "patchwork",
         manifest=manifest,
-        thresholds=thresholds,
         base_dir=tmp_path,
     )
     assert resolution.source == "manifest"
@@ -88,7 +85,6 @@ def test_resolve_active_model_falls_back_to_legacy_weights(tmp_path: Path):
     models_dir = tmp_path / "models"
     models_dir.mkdir()
     manifest = models_dir / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
     manifest.write_text(json.dumps({"version": 1, "models": []}), encoding="utf-8")
 
     legacy = models_dir / "bottle_patchcore.pth"
@@ -98,7 +94,6 @@ def test_resolve_active_model_falls_back_to_legacy_weights(tmp_path: Path):
         "anomaly_detection",
         "patchwork",
         manifest=manifest,
-        thresholds=thresholds,
         base_dir=tmp_path,
     )
     assert resolution.source == "legacy"
@@ -106,22 +101,24 @@ def test_resolve_active_model_falls_back_to_legacy_weights(tmp_path: Path):
     assert resolution.weights_path == legacy
 
 
-def test_resolve_active_model_reads_threshold_from_thresholds_json(tmp_path: Path):
+def test_resolve_active_model_reads_threshold_from_model_file(tmp_path: Path):
     models_dir = tmp_path / "models"
     models_dir.mkdir()
     manifest = models_dir / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
     manifest.write_text(json.dumps({"version": 1, "models": []}), encoding="utf-8")
 
     legacy = models_dir / "cable_autoencoder.pth"
     legacy.write_bytes(b"legacy")
-    write_active_threshold(thresholds, "cable", "autoencoder", 0.123456)
+    # Legacy path: threshold read from the ForgeVision file beside the weights.
+    (models_dir / "thresholds.json").write_text(
+        json.dumps({"cable::autoencoder": {"threshold": 0.123456}}),
+        encoding="utf-8",
+    )
 
     resolution = resolve_active_model(
         "cable",
         "autoencoder",
         manifest=manifest,
-        thresholds=thresholds,
         base_dir=tmp_path,
     )
     assert resolution.source == "legacy"
@@ -133,14 +130,13 @@ def test_set_active_changes_resolved_model(tmp_path: Path):
     models_dir = tmp_path / "models"
     models_dir.mkdir()
     manifest = models_dir / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
 
     first = models_dir / "first.pth"
     second = models_dir / "second.pth"
     first.write_bytes(b"first")
     second.write_bytes(b"second")
 
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     store.add(
         _record(
             record_id="first",
@@ -162,7 +158,6 @@ def test_set_active_changes_resolved_model(tmp_path: Path):
         "anomaly_detection",
         "patchwork",
         manifest=manifest,
-        thresholds=thresholds,
         base_dir=tmp_path,
     )
     assert before.record_id == "first"
@@ -172,7 +167,6 @@ def test_set_active_changes_resolved_model(tmp_path: Path):
         "anomaly_detection",
         "patchwork",
         manifest=manifest,
-        thresholds=thresholds,
         base_dir=tmp_path,
     )
     assert after.record_id == "second"
@@ -182,8 +176,7 @@ def test_set_active_changes_resolved_model(tmp_path: Path):
 
 def test_store_active_for_key(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     active = _record(
         record_id=str(uuid.uuid4()),
         category="anomaly_detection",

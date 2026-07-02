@@ -6,10 +6,10 @@ import numpy as np
 
 from core.caliper import (
     ScanLine,
+    _parabolic_peak_offset,
     default_edge_finder,
     measure_distance,
     subpixel_edge_finder,
-    _parabolic_peak_offset,
 )
 
 

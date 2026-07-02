@@ -68,7 +68,8 @@ def _train() -> tuple[str, Path]:
     out_dir = MODELS_ROOT / model_id
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    model = YOLO("yolo11n-cls.pt")
+    base = ROOT / "assets" / "yolo11n-cls.pt"
+    model = YOLO(str(base) if base.is_file() else "yolo11n-cls.pt")
     model.train(
         data=str(DATASET.resolve()),
         epochs=20,

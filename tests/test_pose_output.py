@@ -8,7 +8,6 @@ import numpy as np
 import pytest
 
 from core.pipeline.executor import execute
-from core.pipeline.graph import Edge, PipelineGraph
 from core.pipeline.node import PoseOutputNode
 from core.pipeline.serialization import build_runtime_graph, default_node_config
 from core.pipeline.specs import validate_node_connection
@@ -63,6 +62,7 @@ def test_format_pose_output_with_and_without_match():
 
 def test_pose_output_in_pipeline_run():
     from _helpers import orb_params_for_fixtures, place_template, textured_template
+
     from core.pipeline.serialization import (
         PIPELINE_VERSION,
         PipelineDocument,
@@ -104,8 +104,9 @@ def test_pose_output_in_pipeline_run():
 def qapp():
     if importlib.util.find_spec("PySide6") is None:
         pytest.skip("PySide6 not installed")
-    from PySide6.QtWidgets import QApplication
     import sys
+
+    from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     if app is None:

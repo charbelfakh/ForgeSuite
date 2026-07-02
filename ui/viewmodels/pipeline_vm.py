@@ -23,23 +23,25 @@ from core.pipeline.serialization import (
     default_node_config,
     document_from_dict,
 )
-from core.template_matching import Pose, format_pose_output
 from core.pipeline.source_image import load_source_from_config
-from core.pipeline.topology import resolve_caliper_picker_image, resolve_roi_picker_image
+from core.pipeline.topology import (
+    resolve_caliper_picker_image,
+    resolve_roi_picker_image,
+)
 from core.pipeline.types import PipelineValue
-from core.tools.base import LoadedTool
-from core.tools.base import ToolLoadContext
+from core.template_matching import Pose, format_pose_output
+from core.tools.base import LoadedTool, ToolLoadContext
 from core.tools.registry import ANOMALY_DETECTION_TOOL, get_tool, resolve_tool_name
 from ui.pipeline.graph_utils import filter_document_to_ancestors
+from ui.viewmodels.base import BaseViewModel
 from ui.viewmodels.pipeline_result import (
     PipelineResultView,
     _find_upstream_image,
     resolve_caliper_zone_preview,
-    resolve_result_for_full_run,
     resolve_result_for_node,
+    resolve_results_for_full_run,
     should_update_result_for_node,
 )
-from ui.viewmodels.base import BaseViewModel
 from ui.workers import ModelLoadWorker, PipelineRunWorker
 
 LOG = logging.getLogger("forgestation")
@@ -89,6 +91,9 @@ class PipelineViewModel(BaseViewModel):
     nodeStateChanged = Signal(object)
     resultSelected = Signal(str)
     resultChanged = Signal(object)
+    #: Emitted after a full run with the list of end-module (terminal) result
+    #: views, so the panel can stack every terminal's result at once.
+    resultsChanged = Signal(object)
     statusMessage = Signal(str)
     errorOccurred = Signal(str)
     outputMessage = Signal(str)
@@ -465,22 +470,26 @@ class PipelineViewModel(BaseViewModel):
         target_id = self._run_target_node_id
         self._run_target_node_id = None
         if target_id is not None:
+            # Single-block run: show just that node's output.
             view = resolve_result_for_node(
                 target_id,
                 nodes=self._last_nodes,
                 edges=self._last_edges,
                 node_outputs=self._node_outputs,
             )
-        else:
-            view = resolve_result_for_full_run(
-                nodes=self._last_nodes,
-                edges=self._last_edges,
-                node_outputs=self._node_outputs,
-            )
-        if view is not None:
-            self._selected_result_node_id = view.source_node_id
-            self.resultSelected.emit(view.source_node_id)
-            self.resultChanged.emit(view)
+            if view is not None:
+                self._selected_result_node_id = view.source_node_id
+                self.resultSelected.emit(view.source_node_id)
+                self.resultChanged.emit(view)
+            return
+        # Full run: stack every end module (terminal node) in the result panel.
+        views = resolve_results_for_full_run(
+            nodes=self._last_nodes,
+            edges=self._last_edges,
+            node_outputs=self._node_outputs,
+        )
+        self._selected_result_node_id = views[0].source_node_id if views else None
+        self.resultsChanged.emit(views)
 
     def clear_result(self) -> None:
         self._selected_result_node_id = None

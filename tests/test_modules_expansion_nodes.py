@@ -8,14 +8,30 @@ import numpy as np
 import pytest
 
 from core.pipeline.node import (
-    BlurNode, CircleFitNode, ColorPresenceNode, ColorThresholdNode, ContrastNode,
-    FixtureNode, MathNode, MorphologyNode, ThresholdImageNode,
+    BlurNode,
+    CircleFitNode,
+    ColorPresenceNode,
+    ContrastNode,
+    FixtureNode,
+    MathNode,
+    MorphologyNode,
+    ThresholdImageNode,
 )
 from core.pipeline.serialization import (
-    PIPELINE_VERSION, PipelineDocument, SerializedNode, build_runtime_graph,
-    default_node_config, document_from_dict, document_to_dict, node_config_from_runtime,
+    PIPELINE_VERSION,
+    PipelineDocument,
+    SerializedNode,
+    build_runtime_graph,
+    default_node_config,
+    document_from_dict,
+    document_to_dict,
+    node_config_from_runtime,
 )
-from core.pipeline.specs import PALETTE_NODE_TYPES, get_node_spec, validate_node_connection
+from core.pipeline.specs import (
+    PALETTE_NODE_TYPES,
+    get_node_spec,
+    validate_node_connection,
+)
 from core.pipeline.types import PipelineValue
 from core.template_matching import Pose
 

@@ -776,6 +776,7 @@ def object_oriented_box_corners_pixel(
 
     if image_bgr is None or image_bgr.size == 0:
         return None
+    gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
     region_mask = _detection_region_mask(detection, gray.shape)
     if not region_mask.any():
         return None

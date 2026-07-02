@@ -48,7 +48,6 @@ def test_example_available_detects_missing_source_image(tmp_path):
     }
     path = tmp_path / "demo.json"
     path.write_text(json.dumps(doc), encoding="utf-8")
-    fake = ex.ExamplePipeline("x", "X", "d", "demo.json")
     # Point the registry's loader at tmp by monkeypatching the dir via the path fn.
     # example_available reads example_path(); emulate by checking logic directly:
     data = json.loads(path.read_text(encoding="utf-8"))

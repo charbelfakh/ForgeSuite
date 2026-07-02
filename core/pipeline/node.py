@@ -13,6 +13,7 @@ from core import (
     normalize_map,
     verdict_passed,
 )
+from core.blob_analysis import BlobInfo, detect_blobs, filter_blobs
 from core.caliper import (
     Calibration,
     Measurement,
@@ -22,31 +23,35 @@ from core.caliper import (
     measure_distance,
     measure_position,
 )
+from core.color_tools import color_fraction, color_mask, mask_to_bgr
+from core.fixture import FixtureReference, FixtureTransform, fixture_transform
+from core.geometry import fit_circle
+from core.pipeline.types import (
+    PipelineTypeError,
+    PipelineValue,
+    validate_node_inputs,
+    validate_value_kind,
+)
+from core.preprocess import adjust_contrast, blur, morphology, threshold_image
 from core.roi import (
     crop_from_roi_config,
     default_roi_config_for_node,
     fixed_roi_type_for_node,
-    normalize_roi_config,
     normalize_roi_config_for_node,
     rectangle_config_from_norm_rect,
     transform_roi_config,
 )
-from core.tools.base import LoadedTool
-from core.blob_analysis import BlobInfo, detect_blobs, filter_blobs
-from core.text_reading import TextResult, read_text, text_matches
-from core.preprocess import adjust_contrast, blur, morphology, threshold_image
-from core.color_tools import color_fraction, color_mask, mask_to_bgr
-from core.geometry import fit_circle
-from core.fixture import FixtureReference, FixtureTransform, fixture_transform
-from core.template_matching import Pose
 from core.template_matching import (
+    OrbDetectorParams,
+    Pose,
     TemplateArtifact,
     best_pose,
-    match as match_template,
-    prepare_template,
-    OrbDetectorParams,
 )
-from core.pipeline.types import PipelineTypeError, PipelineValue, validate_node_inputs, validate_value_kind
+from core.template_matching import (
+    match as match_template,
+)
+from core.text_reading import read_text, text_matches
+from core.tools.base import LoadedTool
 
 
 class Node(ABC):

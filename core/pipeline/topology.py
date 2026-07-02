@@ -35,6 +35,18 @@ def upstream_node_ids(edges: list[SerializedEdge], start_id: str) -> list[str]:
     return order
 
 
+def terminal_node_ids(
+    nodes: list[SerializedNode], edges: list[SerializedEdge]
+) -> list[str]:
+    """Return ids of *end* nodes — those with no outgoing edge — in document order.
+
+    Matches the executor's leaf definition (a node that produces no edge). These
+    are the pipeline's end modules whose results drive the result panel.
+    """
+    producers = {edge.from_node for edge in edges}
+    return [node.id for node in nodes if node.id not in producers]
+
+
 def ancestor_node_ids(edges: list[SerializedEdge], target_id: str) -> set[str]:
     """Return the target node and all transitive upstream dependencies."""
     predecessors: dict[str, set[str]] = {}

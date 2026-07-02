@@ -18,7 +18,6 @@ def _collect_inputs(
     node_id: str,
     outputs: dict[str, dict[str, PipelineValue]],
 ) -> dict[str, PipelineValue | list[PipelineValue]]:
-    node = graph.nodes[node_id]
     collected: dict[str, list[PipelineValue]] = {}
     for edge in graph.incoming_edges(node_id):
         source_outputs = outputs.get(edge.from_node)

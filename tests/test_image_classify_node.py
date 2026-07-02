@@ -5,11 +5,6 @@ from __future__ import annotations
 import numpy as np
 
 from core.pipeline.node import ImageClassifyNode
-from core.pipeline.specs import (
-    PALETTE_NODE_TYPES,
-    get_node_spec,
-    validate_node_connection,
-)
 from core.pipeline.serialization import (
     PIPELINE_VERSION,
     PipelineDocument,
@@ -17,6 +12,11 @@ from core.pipeline.serialization import (
     default_node_config,
     document_from_dict,
     document_to_dict,
+)
+from core.pipeline.specs import (
+    PALETTE_NODE_TYPES,
+    get_node_spec,
+    validate_node_connection,
 )
 from core.pipeline.types import PipelineValue
 

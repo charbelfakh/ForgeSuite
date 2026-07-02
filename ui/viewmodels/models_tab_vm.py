@@ -11,6 +11,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
+from core.models.locations import models_root
 from core.models.modules import (
     list_trainable_module_ids,
     method_label,
@@ -21,8 +22,7 @@ from core.models.modules import (
 )
 from core.models.paths import collect_image_paths
 from core.models.records import ModelRecord, TrainConfig, TrainResult
-from core.models.locations import models_root, thresholds_path
-from core.models.store import ModelStore, ModelStoreError
+from core.models.store import ModelStore
 from core.models.trainer import Trainer
 from core.models.trainer_factory import create_trainer
 from ui.training_worker import TrainingWorker
@@ -69,10 +69,7 @@ class ModelsTabViewModel(BaseViewModel):
         root = Path(models_root_path or models_root())
         self._models_root = root
         self._trainer_factory = trainer_factory or create_trainer
-        self._store = ModelStore(
-            root / "manifest.json",
-            thresholds_path(root.parent),
-        )
+        self._store = ModelStore(root / "manifest.json")
         self._models: list[ModelRecord] = []
         self._selected_id: str | None = None
         self._training_context: _TrainingContext | None = None

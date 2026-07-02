@@ -13,6 +13,8 @@ from PySide6.QtWidgets import QMenu, QWidget
 from core import NormRect
 from core.viewer_geometry import (
     NormRect as ViewerNormRect,
+)
+from core.viewer_geometry import (
     ViewTransform,
     delete_roi_at_index,
     hit_test_roi_index,

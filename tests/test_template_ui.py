@@ -209,8 +209,9 @@ def test_neutral_background_uses_match_aspect():
 def qapp():
     if importlib.util.find_spec("PySide6") is None:
         pytest.skip("PySide6 not installed")
-    from PySide6.QtWidgets import QApplication
     import sys
+
+    from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     if app is None:

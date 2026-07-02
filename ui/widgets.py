@@ -8,8 +8,17 @@ from typing import Literal, Optional, Sequence
 
 import cv2
 import numpy as np
-from PySide6.QtCore import Qt, QTimer, QRect, QPointF
-from PySide6.QtGui import QBrush, QColor, QFont, QImage, QPainter, QPen, QPixmap, QPolygonF
+from PySide6.QtCore import QPointF, QRect, Qt, QTimer
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QImage,
+    QPainter,
+    QPen,
+    QPixmap,
+    QPolygonF,
+)
 from PySide6.QtWidgets import QLabel
 
 from core.blob_analysis import BlobInfo
@@ -34,7 +43,10 @@ from ui.pipeline.display_mapping import (
     norm_point_to_display,
     pixel_point_to_display,
 )
-from ui.pipeline.template_overlay import match_display_quad_norm, neutral_background_for_matches
+from ui.pipeline.template_overlay import (
+    match_display_quad_norm,
+    neutral_background_for_matches,
+)
 from ui.theme import ACCENT
 
 AXIS_COLOR = QColor("#f0c040")

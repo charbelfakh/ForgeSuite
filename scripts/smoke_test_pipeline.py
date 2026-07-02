@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core import NormRect, verdict_passed
+from core import NormRect
 from core.pipeline.executor import execute
 from core.pipeline.graph import Edge, PipelineGraph
 from core.pipeline.node import (

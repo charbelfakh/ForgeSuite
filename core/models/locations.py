@@ -45,11 +45,3 @@ def models_root(base: Path | None = None) -> Path:
 
 def manifest_path(base: Path | None = None) -> Path:
     return models_root(base) / "manifest.json"
-
-
-def manifest_path(base: Path | None = None) -> Path:
-    return models_root(base) / "manifest.json"
-
-
-def thresholds_path(base: Path | None = None) -> Path:
-    return (base or app_base_dir()) / "thresholds.json"

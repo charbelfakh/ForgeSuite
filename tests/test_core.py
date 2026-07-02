@@ -17,12 +17,9 @@ from core import (
     run_batch,
     verdict_passed,
 )
-from core.tools.registry import get_tool
+from core.thresholds import load_threshold_from_files, parse_threshold
 from core.tools.base import LoadedTool, ToolLoadContext
-from core.tools.forgevision_tool import (
-    load_threshold_from_files,
-    parse_threshold,
-)
+from core.tools.registry import get_tool
 
 
 class FakeLoadedTool:

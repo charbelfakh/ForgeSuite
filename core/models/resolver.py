@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from core.models.locations import manifest_path, models_root, thresholds_path
+from core.models.locations import manifest_path, models_root
 from core.models.store import ModelStore
 from core.thresholds import load_threshold_from_files
 
@@ -45,7 +45,11 @@ def _resolve_weights_path(path: Path, *, manifest_dir: Path) -> Path:
 
 
 def _legacy_weights_path(category: str, method: str, *, base_dir: Path | None = None) -> Path:
-    from core.models.modules import forgevision_method, normalize_method_id, normalize_module_id
+    from core.models.modules import (
+        forgevision_method,
+        normalize_method_id,
+        normalize_module_id,
+    )
 
     raw_category = category.strip()
     raw_method = method.strip()
@@ -85,18 +89,17 @@ def _legacy_weights_path(category: str, method: str, *, base_dir: Path | None = 
 
 
 def _legacy_threshold(
-    store: ModelStore,
     category: str,
     method: str,
     *,
     weights_path: Path,
-    base_dir: Path | None = None,
 ) -> float | None:
-    value = store.active_threshold(category, method)
-    if value is not None:
-        return value
+    """Read a calibrated threshold from the ForgeVision files beside the weights.
+
+    Used only for the legacy (non-manifest) path; manifest records carry their
+    threshold directly on the record.
+    """
     candidates = [
-        thresholds_path(base_dir),
         weights_path.parent / "thresholds.json",
         weights_path.parent.parent / "eval" / "thresholds.json",
     ]
@@ -108,7 +111,6 @@ def resolve_active_model(
     method: str,
     *,
     manifest: Path | None = None,
-    thresholds: Path | None = None,
     base_dir: Path | None = None,
 ) -> ActiveModelResolution:
     """
@@ -119,12 +121,11 @@ def resolve_active_model(
       2. Legacy ForgeVision checkpoint path under ``RunConfig.models_dir`` (or
          ``models/{category}_{method}.pth`` when forgevision is not installed).
 
-    Threshold priority when using the manifest record: the record's threshold.
-    Legacy fallback: thresholds.json (via ``ModelStore`` / ForgeVision paths).
+    Threshold: the record's own threshold when using the manifest; for the legacy
+    path, the ForgeVision threshold file written beside the weights.
     """
     manifest_file = manifest or manifest_path(base_dir)
-    thresholds_file = thresholds or thresholds_path(base_dir)
-    store = ModelStore(manifest_file, thresholds_file)
+    store = ModelStore(manifest_file)
     manifest_dir = manifest_file.parent
 
     active = store.active_for_key(category, method)
@@ -148,11 +149,9 @@ def resolve_active_model(
     return ActiveModelResolution(
         weights_path=legacy_weights,
         threshold=_legacy_threshold(
-            store,
             category,
             method,
             weights_path=legacy_weights,
-            base_dir=base_dir,
         ),
         record_id=None,
         source="legacy",

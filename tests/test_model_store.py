@@ -11,7 +11,6 @@ import pytest
 
 from core.models.records import ModelRecord
 from core.models.store import ModelStore, ModelStoreError
-from core.thresholds import load_thresholds, parse_threshold
 
 
 def _record(
@@ -48,8 +47,7 @@ def test_model_record_key_uses_module_and_method():
 
 def test_add_migrates_legacy_module_and_method(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     store.add(_record(record_id="legacy", category="bottle", method="patchcore"))
     saved = store.get("legacy")
     assert saved is not None
@@ -59,8 +57,7 @@ def test_add_migrates_legacy_module_and_method(tmp_path: Path):
 
 def test_add_rejects_duplicate_name(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     store.add(_record(record_id="a", name="Same Name"))
     with pytest.raises(ModelStoreError, match="name already exists"):
         store.add(_record(record_id="b", name="same name"))
@@ -68,28 +65,26 @@ def test_add_rejects_duplicate_name(tmp_path: Path):
 
 def test_add_rejects_non_trainable_module(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     with pytest.raises(ModelStoreError, match="not trainable"):
         store.add(_record(record_id="blob", category="blob_analysis", method="default"))
 
 
 def test_missing_manifest_yields_empty_store(tmp_path: Path):
-    store = ModelStore(tmp_path / "manifest.json", tmp_path / "thresholds.json")
+    store = ModelStore(tmp_path / "manifest.json")
     assert store.list_models() == []
 
 
 def test_empty_manifest_file_yields_empty_store(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
     manifest.write_text("")
-    store = ModelStore(manifest, tmp_path / "thresholds.json")
+    store = ModelStore(manifest)
     assert store.list_models() == []
 
 
 def test_manifest_round_trip(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
 
     first = _record(record_id="abc-123", name="widget_a")
     second = _record(
@@ -102,7 +97,7 @@ def test_manifest_round_trip(tmp_path: Path):
     store.add(first)
     store.add(second)
 
-    reloaded = ModelStore(manifest, thresholds)
+    reloaded = ModelStore(manifest)
     models = reloaded.list_models()
     assert [model.id for model in models] == ["abc-123", "def-456"]
     assert models[0].name == "widget_a"
@@ -112,7 +107,7 @@ def test_manifest_round_trip(tmp_path: Path):
 
 def test_update_and_delete(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    store = ModelStore(manifest, tmp_path / "thresholds.json")
+    store = ModelStore(manifest)
     record = _record(record_id="keep-me")
     store.add(record)
 
@@ -125,7 +120,7 @@ def test_update_and_delete(tmp_path: Path):
 
 
 def test_add_duplicate_id_raises(tmp_path: Path):
-    store = ModelStore(tmp_path / "manifest.json", tmp_path / "thresholds.json")
+    store = ModelStore(tmp_path / "manifest.json")
     record = _record(record_id="dup")
     store.add(record)
     with pytest.raises(ModelStoreError, match="already exists"):
@@ -134,8 +129,7 @@ def test_add_duplicate_id_raises(tmp_path: Path):
 
 def test_set_active_flips_flags_within_key_only(tmp_path: Path):
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
 
     patch_a = _record(record_id="a", name="patch_a", method="patchcore", category="bottle")
     patch_b = _record(record_id="b", name="patch_b", method="patchcore", category="bottle")
@@ -157,31 +151,9 @@ def test_set_active_flips_flags_within_key_only(tmp_path: Path):
     assert store.get("b").is_active is False
     assert store.get("c").is_active is True
 
-    data = load_thresholds(thresholds)
-    assert parse_threshold(data, "anomaly_detection", "patchwork") == pytest.approx(0.55)
-    assert parse_threshold(data, "anomaly_detection", "autoencoder") is None
-
-
-def test_set_active_writes_canonical_threshold_key(tmp_path: Path):
-    manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
-    record = _record(
-        record_id="active-1",
-        category="anomaly_detection",
-        method="patchwork",
-        threshold=0.123456,
-    )
-    store.add(record)
-
-    store.set_active("active-1")
-
-    payload = json.loads(thresholds.read_text(encoding="utf-8"))
-    assert payload["anomaly_detection::patchwork"] == {"threshold": pytest.approx(0.123456)}
-
 
 def test_set_active_unknown_id_raises(tmp_path: Path):
-    store = ModelStore(tmp_path / "manifest.json", tmp_path / "thresholds.json")
+    store = ModelStore(tmp_path / "manifest.json")
     with pytest.raises(KeyError):
         store.set_active("missing")
 
@@ -189,7 +161,6 @@ def test_set_active_unknown_id_raises(tmp_path: Path):
 def test_reload_migrates_legacy_metrics_block(tmp_path: Path):
     """Legacy category/method leftovers inside the metrics block are realigned."""
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
     manifest.write_text(
         json.dumps(
             {
@@ -220,7 +191,7 @@ def test_reload_migrates_legacy_metrics_block(tmp_path: Path):
         encoding="utf-8",
     )
 
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     record = store.get("legacy-metrics")
     assert record is not None
     # Numeric metrics preserved; legacy fields realigned with the record.
@@ -239,8 +210,7 @@ def test_reload_migrates_legacy_metrics_block(tmp_path: Path):
 def test_reload_leaves_clean_metrics_untouched(tmp_path: Path):
     """A metrics block without legacy category/method keys is unchanged."""
     manifest = tmp_path / "manifest.json"
-    thresholds = tmp_path / "thresholds.json"
-    store = ModelStore(manifest, thresholds)
+    store = ModelStore(manifest)
     store.add(
         _record(
             record_id="clean",
@@ -248,7 +218,7 @@ def test_reload_leaves_clean_metrics_untouched(tmp_path: Path):
             method="patchwork",
         )
     )
-    reloaded = ModelStore(manifest, thresholds)
+    reloaded = ModelStore(manifest)
     record = reloaded.get("clean")
     assert record is not None
     assert "category" not in record.metrics

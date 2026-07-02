@@ -7,7 +7,16 @@ from typing import Any, Optional
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QFont, QImage, QKeySequence, QPainter, QPen, QPolygonF, QShortcut
+from PySide6.QtGui import (
+    QBrush,
+    QFont,
+    QImage,
+    QKeySequence,
+    QPainter,
+    QPen,
+    QPolygonF,
+    QShortcut,
+)
 from PySide6.QtWidgets import QWidget
 
 from core.roi import (
@@ -17,6 +26,7 @@ from core.roi import (
     ROI_TYPES,
     normalize_roi_config,
 )
+from core.viewer_geometry import ViewTransform
 from ui.image_viewer import np_bgr_to_qimage
 from ui.theme import (
     VIEWER_BG,
@@ -26,7 +36,6 @@ from ui.theme import (
     VIEWER_ROI_SELECTED,
     VIEWER_ZOOM_TEXT,
 )
-from core.viewer_geometry import ViewTransform
 
 _AXIS_X_COLOR = VIEWER_ROI_SELECTED
 _AXIS_Y_COLOR = VIEWER_DRAG
@@ -427,7 +436,6 @@ class RoiShapeViewer(QWidget):
         elif roi_type == ROI_CIRCLE and self._has_shape:
             cx = cfg["center_x"] * iw
             cy = cfg["center_y"] * ih
-            r = cfg["radius"] * min(iw, ih)
             center_w = self._image_to_widget(QPointF(cx, cy))
             edge_w = self._image_to_widget(self._circle_radius_handle_image())
             radius_w = self._distance(center_w, edge_w)

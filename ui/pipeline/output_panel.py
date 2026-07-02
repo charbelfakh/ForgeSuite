@@ -6,7 +6,7 @@ import logging
 import re
 from datetime import datetime
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ui.pipeline.collapsible_panel import _ArrowButton
 from ui.theme import ERROR, TEXT_MUTED, TEXT_PRIMARY, TEXT_SECONDARY, WARNING
 
 _TAB_ERRORS = 0
@@ -71,6 +72,9 @@ class PipelineOutputPanel(QWidget):
     _append_output = Signal(str)
     _append_debug = Signal(str)
 
+    #: Emitted when the user clicks the in-row collapse toggle.
+    collapse_requested = Signal()
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setObjectName("outputPanel")
@@ -116,14 +120,24 @@ class PipelineOutputPanel(QWidget):
         self._btn_clear.setCursor(Qt.CursorShape.PointingHandCursor)
         self._btn_clear.setEnabled(False)
 
+        self._btn_collapse = _ArrowButton()
+        self._btn_collapse.setObjectName("outputCollapseButton")
+        self._btn_collapse.setArrowType(Qt.DownArrow)
+        self._btn_collapse.setAutoRaise(True)
+        self._btn_collapse.setFixedSize(QSize(22, 22))
+        self._btn_collapse.setToolTip("Collapse panel")
+        self._btn_collapse.setCursor(Qt.CursorShape.PointingHandCursor)
+
         actions_layout.addWidget(self._btn_copy)
         actions_layout.addWidget(self._btn_clear)
+        actions_layout.addWidget(self._btn_collapse)
 
         self._tabs.setCornerWidget(actions, Qt.Corner.TopRightCorner)
         layout.addWidget(self._tabs, stretch=1)
 
         self._btn_copy.clicked.connect(self._copy_active_tab)
         self._btn_clear.clicked.connect(self._clear_active_tab)
+        self._btn_collapse.clicked.connect(self.collapse_requested)
         self._tabs.currentChanged.connect(lambda _index: self._refresh_action_buttons())
         self._append_error.connect(self._do_append_error)
         self._append_warning.connect(self._do_append_warning)

@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-import numpy as np
 import pytest
 
 from core.caliper import (
+    AngleMeasurementGeometry,
     Calibration,
     DistanceMeasurementGeometry,
     Measurement,
     PositionMeasurementGeometry,
-    AngleMeasurementGeometry,
     calibrate_measurement,
 )
 from core.pipeline.executor import execute
@@ -28,7 +27,11 @@ from core.pipeline.serialization import (
     document_to_dict,
     node_config_from_runtime,
 )
-from core.pipeline.specs import PALETTE_NODE_TYPES, get_node_spec, validate_node_connection
+from core.pipeline.specs import (
+    PALETTE_NODE_TYPES,
+    get_node_spec,
+    validate_node_connection,
+)
 from core.pipeline.types import PipelineValue
 
 

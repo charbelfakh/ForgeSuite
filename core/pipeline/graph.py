@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from core.pipeline.node import Node
-from core.pipeline.types import ANY_KIND, PipelineTypeError, validate_value_kind
+from core.pipeline.types import ANY_KIND, PipelineTypeError
 
 
 class PipelineCycleError(ValueError):

@@ -23,6 +23,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+from core.pipeline.executor import execute  # noqa: E402
 from core.pipeline.serialization import (  # noqa: E402
     PIPELINE_VERSION,
     PipelineDocument,
@@ -32,7 +33,6 @@ from core.pipeline.serialization import (  # noqa: E402
     default_node_config,
     document_to_dict,
 )
-from core.pipeline.executor import execute  # noqa: E402
 from core.pipeline.specs import validate_node_connection  # noqa: E402
 
 EXAMPLES_DIR = ROOT / "examples"

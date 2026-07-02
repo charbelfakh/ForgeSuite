@@ -1,0 +1,37 @@
+# Tooling configuration for ForgeStation.
+#
+# This project is distributed as a PyInstaller desktop app, not a pip package,
+# so there is intentionally no [project]/[build-system] table here — runtime and
+# optional dependencies live in the pinned requirements-*.txt files. This file
+# only configures the developer tooling (ruff + pytest).
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = [
+    ".venv",
+    "build",
+    "dist",
+    "runs",
+    "logs",
+    "models",
+    "datasets",
+    "data",
+    "assets",
+]
+
+[tool.ruff.lint]
+# Correctness-focused baseline: pyflakes (F), import sorting (I), pycodestyle
+# logic/runtime checks (E7/E9) and warnings (W). Line-length (E501) and other
+# whitespace rules are deliberately left to the formatter, not the linter.
+select = ["E7", "E9", "F", "W", "I"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+# Run test files in separate worker processes (pytest-xdist). The suite mixes
+# PySide6, torch/ultralytics and matplotlib in one interpreter; without process
+# isolation the accumulated native + Qt state eventually faults during Qt event
+# processing on Windows. `--dist loadfile` keeps each file's tests on one worker.
+# Pass `-n0` to disable parallelism (e.g. when using --pdb to debug a single test).
+addopts = "-n auto --dist loadfile"

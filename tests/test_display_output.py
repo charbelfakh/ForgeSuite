@@ -18,7 +18,10 @@ from core.pipeline.specs import (
     validate_node_connection,
 )
 from core.pipeline.types import PipelineTypeError, PipelineValue
-from ui.viewmodels.pipeline_result import resolve_result_for_node, resolve_result_for_full_run
+from ui.viewmodels.pipeline_result import (
+    resolve_result_for_full_run,
+    resolve_result_for_node,
+)
 
 
 def test_display_output_in_palette_and_specs():
@@ -97,7 +100,11 @@ def test_display_output_resolves_upstream_verdict_text():
 def test_build_runtime_graph_accepts_any_edge():
     # Regression: the runtime graph's own kind check must honor the 'any' wildcard
     # (previously raised on text_list -> any).
-    from core.pipeline.serialization import PIPELINE_VERSION, PipelineDocument, build_runtime_graph
+    from core.pipeline.serialization import (
+        PIPELINE_VERSION,
+        PipelineDocument,
+        build_runtime_graph,
+    )
 
     doc = PipelineDocument(
         version=PIPELINE_VERSION,

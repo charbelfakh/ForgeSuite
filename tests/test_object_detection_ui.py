@@ -15,7 +15,6 @@ from core.models.records import ModelRecord
 from core.object_detection import Detection, format_detection_rows
 from core.pipeline.serialization import default_node_config
 from ui.pipeline.canvas import PALETTE_SECTIONS
-from ui.pipeline.display_mapping import norm_bbox_to_display_rect
 from ui.theme import KIND_COLORS
 
 pytestmark = pytest.mark.skipif(
@@ -26,8 +25,9 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def qapp():
-    from PySide6.QtWidgets import QApplication
     import sys
+
+    from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     if app is None:
@@ -78,7 +78,11 @@ def test_detection_list_port_color_is_distinct(qapp):
 def test_train_dialog_module_switch_swaps_stacked_page(qapp, tmp_path):
     from PySide6.QtWidgets import QStackedWidget
 
-    from ui.models_tab import TrainModelDialog, _AnomalyDetectionTrainPage, _ObjectDetectionTrainPage
+    from ui.models_tab import (
+        TrainModelDialog,
+        _AnomalyDetectionTrainPage,
+        _ObjectDetectionTrainPage,
+    )
     from ui.viewmodels.models_tab_vm import ModelsTabViewModel
 
     vm = ModelsTabViewModel(models_root_path=tmp_path)

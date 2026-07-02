@@ -13,8 +13,8 @@ import sys
 
 from PySide6.QtWidgets import QApplication
 
-from ui.app_settings import APPLICATION, ORGANIZATION
 from core.logging_setup import setup_logging
+from ui.app_settings import APP_VERSION, APPLICATION, ORGANIZATION
 from ui.assets import app_window_icon
 from ui.main_window import MainWindow
 from ui.theme import apply_theme
@@ -49,6 +49,7 @@ def main():
     apply_theme(app)
     app.setOrganizationName(ORGANIZATION)
     app.setApplicationName(APPLICATION)
+    app.setApplicationVersion(APP_VERSION)
     app.setWindowIcon(app_window_icon())
     LOG.info("Starting ForgeStation")
     win = MainWindow()

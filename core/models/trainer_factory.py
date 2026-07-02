@@ -63,7 +63,11 @@ def create_trainer(output_root: Path | str) -> Trainer:
         )
 
     from core.tools.forgevision_trainer import ForgeVisionTrainer, forgevision_available
-    from core.tools.yolo_trainer import DummyDetectionTrainer, YoloTrainer, ultralytics_available
+    from core.tools.yolo_trainer import (
+        DummyDetectionTrainer,
+        YoloTrainer,
+        ultralytics_available,
+    )
 
     forgevision_trainer: Trainer = (
         ForgeVisionTrainer(root, device="cpu")

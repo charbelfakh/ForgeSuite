@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from core.models.locations import manifest_path, thresholds_path
+from core.models.locations import manifest_path
 from core.models.modules import DEFAULT_MODULE, normalize_module_id
 from core.models.records import ModelRecord
 from core.models.store import ModelStore
@@ -12,7 +12,7 @@ OBJECT_DETECTION_MODULE = "object_detection"
 
 
 def default_store() -> ModelStore:
-    return ModelStore(manifest_path(), thresholds_path())
+    return ModelStore(manifest_path())
 
 
 def format_model_preset(record: ModelRecord) -> str:

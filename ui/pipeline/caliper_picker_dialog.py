@@ -5,11 +5,11 @@ from __future__ import annotations
 from typing import Callable
 
 import numpy as np
-from PySide6.QtCore import Qt, QRectF
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtWidgets import QDialog, QLabel, QPushButton, QVBoxLayout
 
 from core import NormRect
-from core.caliper_zones import scan_band_to_norm_rect, scan_band_from_config
+from core.caliper_zones import scan_band_from_config, scan_band_to_norm_rect
 from ui.image_viewer import ImageViewer
 
 

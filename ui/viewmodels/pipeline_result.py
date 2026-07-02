@@ -6,20 +6,23 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 
+from core.blob_analysis import BlobInfo
+from core.caliper import Measurement
 from core.caliper_zones import (
     bgr_with_caliper_zones_overlay,
     caliper_scan_bands_from_config,
     is_caliper_node_type,
 )
-from core.blob_analysis import BlobInfo
-from core.caliper import Measurement
 from core.object_detection import Detection, format_detection_rows
 from core.pipeline.result_visual import bgr_with_roi_overlay
 from core.pipeline.serialization import SerializedEdge, SerializedNode
-from core.roi import ROI_COMBINE_NODE, is_roi_node_type, normalize_roi_config
-from core.pipeline.topology import resolve_wired_roi_config
-from core.pipeline.topology import resolve_caliper_picker_image, upstream_node_ids
+from core.pipeline.topology import (
+    resolve_caliper_picker_image,
+    resolve_wired_roi_config,
+    upstream_node_ids,
+)
 from core.pipeline.types import PipelineValue
+from core.roi import ROI_COMBINE_NODE, is_roi_node_type, normalize_roi_config
 from core.template_matching import Match
 from core.text_reading import TextResult, draw_text_overlay, format_text_results
 
@@ -567,12 +570,25 @@ def resolve_result_for_node(
 
     outputs = node_outputs.get(node_id, {})
     node = nodes_by_id.get(node_id)
-    if node is not None and node.type == "ImageClassifyNode" and "label" in outputs:
+    return _own_scalar_result_view(node_id, node.type if node else None, outputs)
+
+
+def _own_scalar_result_view(
+    node_id: str,
+    node_type: str | None,
+    outputs: dict[str, PipelineValue],
+) -> "PipelineResultView | None":
+    """A text view of a node's own scalar readout (class / score / verdict), or None.
+
+    This is the node's *own* result, independent of any upstream image/heatmap
+    fallback — used to make an end module (e.g. a verdict node) show its own value.
+    """
+    if node_type == "ImageClassifyNode" and "label" in outputs:
         label = str(outputs["label"].data)
         confidence = float(outputs["score"].data) if "score" in outputs else 0.0
         return PipelineResultView(
             kind="text",
-            title=build_result_title(node_id, node.type, outputs),
+            title=build_result_title(node_id, node_type, outputs),
             source_node_id=node_id,
             text=f"Class\n{label}\n{confidence * 100:.1f}%",
         )
@@ -580,7 +596,7 @@ def resolve_result_for_node(
         score = float(outputs["score"].data)
         return PipelineResultView(
             kind="text",
-            title=build_result_title(node_id, node.type if node else None, outputs),
+            title=build_result_title(node_id, node_type, outputs),
             source_node_id=node_id,
             text=f"Score\n{score:.6f}",
         )
@@ -588,7 +604,7 @@ def resolve_result_for_node(
         passed = bool(outputs["verdict"].data)
         return PipelineResultView(
             kind="text",
-            title=build_result_title(node_id, node.type if node else None, outputs),
+            title=build_result_title(node_id, node_type, outputs),
             source_node_id=node_id,
             text=f"Verdict\n{'PASS' if passed else 'DEFECT'}",
         )
@@ -739,6 +755,43 @@ def resolve_result_for_full_run(
                 text=f"Verdict\n{'PASS' if passed else 'DEFECT'}",
             )
     return None
+
+
+def resolve_results_for_full_run(
+    *,
+    nodes: list[SerializedNode],
+    edges: list[SerializedEdge],
+    node_outputs: dict[str, dict[str, PipelineValue]],
+) -> list[PipelineResultView]:
+    """Resolve one result view per *end module* (a node with no outgoing edge).
+
+    Every terminal node that produced output is rendered, in document order, so
+    the result panel can stack them. Terminals that resolve to nothing (e.g. a
+    node whose payload has no visual representation) are skipped.
+    """
+    from core.pipeline.topology import terminal_node_ids
+
+    nodes_by_id = {node.id: node for node in nodes}
+    views: list[PipelineResultView] = []
+    for node_id in terminal_node_ids(nodes, edges):
+        if node_id not in node_outputs:
+            continue
+        view = resolve_result_for_node(
+            node_id, nodes=nodes, edges=edges, node_outputs=node_outputs
+        )
+        # An end module should show its *own* result. If resolution fell back to an
+        # upstream image/heatmap (attributed to another node), prefer the terminal's
+        # own scalar readout (verdict / score / class) instead.
+        if view is None or view.source_node_id != node_id:
+            node = nodes_by_id.get(node_id)
+            own = _own_scalar_result_view(
+                node_id, node.type if node else None, node_outputs.get(node_id, {})
+            )
+            if own is not None:
+                view = own
+        if view is not None:
+            views.append(view)
+    return views
 
 
 def should_update_result_for_node(

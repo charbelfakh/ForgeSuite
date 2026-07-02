@@ -15,9 +15,12 @@ from core.pipeline.serialization import (
     document_to_dict,
     node_config_from_runtime,
 )
-from core.pipeline.specs import PALETTE_NODE_TYPES, get_node_spec, validate_node_connection
+from core.pipeline.specs import (
+    PALETTE_NODE_TYPES,
+    get_node_spec,
+    validate_node_connection,
+)
 from core.pipeline.types import PipelineValue
-
 
 # --- pure helper -----------------------------------------------------------
 

@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install ruff
+        run: pip install ruff==0.15.20
+      - name: ruff check
+        run: ruff check .
+
+  test:
+    name: Tests (Windows, Python 3.11)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt -r requirements-dev.txt
+      # ForgeVision (anomaly-detection sibling repo) is intentionally not installed
+      # here; its integration tests skip cleanly. Tesseract/zbar native binaries are
+      # likewise absent, so the OCR/barcode tests skip. The pytest config runs files
+      # in separate worker processes (pytest-xdist) so mixed native + Qt state stays
+      # isolated; QT_QPA_PLATFORM=offscreen keeps Qt headless on the runner.
+      - name: Run test suite
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONIOENCODING: utf-8
+        run: python -m pytest tests/ -q

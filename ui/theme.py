@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
 # Small UI glyphs generated on first theme apply and referenced by the stylesheet.
@@ -41,9 +41,7 @@ WARNING = "#f0b429"
 ERROR = "#f05a4f"
 
 # ── Layout ───────────────────────────────────────────────────────────────────
-LAYOUT_GUTTER = 12
 TOOLBAR_BTN_HEIGHT = 30
-TOOLBAR_V_MARGIN = 4
 
 # ── Pipeline canvas (QColor for QPainter) ────────────────────────────────────
 CANVAS_BG = QColor(28, 34, 48)
@@ -324,6 +322,24 @@ QListWidget::item:hover:!selected {{
     background-color: {BG_ELEVATED};
 }}
 
+/* Inline rename editor in the Pipelines list. The editor auto-selects all text
+   on open, and a QSS `selection-background-color` without a `selection-color`
+   makes Qt render the selected text dark-on-blue (unreadable). Pin both, plus an
+   accent border so the edit box reads clearly against the dark list. */
+QListWidget#pipelineList QLineEdit {{
+    background-color: {BG_INPUT};
+    color: {TEXT_PRIMARY};
+    border: 1px solid {ACCENT_BLUE};
+    border-radius: 3px;
+    padding: 2px 6px;
+    /* Qt sizes the inline editor to the item's tight text sub-rect (~font
+       height), which clips descenders once a border/padding is added. Pin a
+       content min-height so the box is tall enough for the whole glyph. */
+    min-height: 20px;
+    selection-background-color: {ACCENT_BLUE};
+    selection-color: white;
+}}
+
 QListWidget#modulesList {{
     background-color: transparent;
     border: none;
@@ -519,9 +535,26 @@ QLabel#PaletteHeading {{
     font-size: 8pt;
     text-transform: uppercase;
     letter-spacing: 1.2px;
-    padding: 12px 0 8px 0;
+}}
+
+/* Divider under a collapsible panel's header. Painted on the header container
+   (not the stretched title label) so it runs the full width, uninterrupted by
+   the title label or trailing action widgets such as the Result panel's run
+   controls. The header layout's vertical margins keep those children clear of
+   this bottom edge; without that gap a styled child paints over the rule and
+   it stops short (e.g. before the title). */
+QWidget#panelHeader {{
+    background: transparent;
     border-bottom: 1px solid {BORDER};
     margin-bottom: 4px;
+}}
+
+QLabel#PanelStripTitle {{
+    color: {TEXT_SECONDARY};
+    font-weight: 700;
+    font-size: 8pt;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
 }}
 
 QLineEdit#PaletteSearch {{
@@ -640,6 +673,10 @@ QWidget#outputPanel {{
     border-top: 1px solid {BORDER};
 }}
 
+QTabWidget#outputTabs {{
+    background: {BG_DARK};
+}}
+
 QTabWidget#outputTabs::pane {{
     border: none;
     border-top: 1px solid {BORDER};
@@ -723,70 +760,8 @@ QPlainTextEdit#outputEditor {{
     selection-background-color: {ACCENT_BLUE};
 }}
 
-QWidget#pipelineToolbar {{
-    background-color: {BG_DARK};
-    border-bottom: 1px solid {BORDER};
-    min-height: 46px;
-    max-height: 46px;
-}}
-
-QWidget#pipelineFileGroup QPushButton {{
-    min-width: 92px;
-    min-height: {TOOLBAR_BTN_HEIGHT}px;
-    max-height: {TOOLBAR_BTN_HEIGHT}px;
-    font-size: 9pt;
-    font-weight: 500;
-    padding: 2px 14px;
-    background-color: {BG_PANEL};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-    color: {TEXT_PRIMARY};
-}}
-
-QWidget#pipelineFileGroup QPushButton:hover {{
-    background-color: {BG_ELEVATED};
-    border-color: {ACCENT_BLUE};
-    color: white;
-}}
-
-QWidget#pipelineFileGroup QPushButton:pressed {{
-    background-color: {BG_INPUT};
-    border-color: {ACCENT_BLUE};
-}}
-
-QToolButton#pipelineExamplesButton {{
-    min-height: {TOOLBAR_BTN_HEIGHT}px;
-    max-height: {TOOLBAR_BTN_HEIGHT}px;
-    font-size: 9pt;
-    font-weight: 500;
-    padding: 2px 12px;
-    background-color: {BG_PANEL};
-    border: 1px solid {BORDER};
-    border-radius: 6px;
-    color: {TEXT_PRIMARY};
-}}
-QToolButton#pipelineExamplesButton:hover {{
-    background-color: {BG_ELEVATED};
-    border-color: {ACCENT_BLUE};
-    color: white;
-}}
-QToolButton#pipelineExamplesButton::menu-indicator {{
-    image: none;
-    width: 0;
-}}
-
 QWidget#pipelineRunGroup {{
     background: transparent;
-}}
-
-QLabel#pipelineDelayLabel {{
-    color: {TEXT_SECONDARY};
-    font-size: 9pt;
-    padding: 0;
-    margin: 0;
-    min-height: {TOOLBAR_BTN_HEIGHT}px;
-    max-height: {TOOLBAR_BTN_HEIGHT}px;
-    background-color: {BG_DARK};
 }}
 
 QWidget#pipelineDelayGroup {{
@@ -838,41 +813,6 @@ QFrame#pipelineToolbarSeparator {{
     margin: 4px 8px;
 }}
 
-QToolButton#pipelineUndoButton,
-QToolButton#pipelineRedoButton {{
-    border-radius: 6px;
-    padding: 4px;
-    min-width: {TOOLBAR_BTN_HEIGHT}px;
-    min-height: {TOOLBAR_BTN_HEIGHT}px;
-    max-height: {TOOLBAR_BTN_HEIGHT}px;
-    background-color: transparent;
-    border: 1px solid transparent;
-}}
-
-QToolButton#pipelineUndoButton:enabled,
-QToolButton#pipelineRedoButton:enabled {{
-    background-color: {BG_PANEL};
-    border-color: {BORDER};
-}}
-
-QToolButton#pipelineUndoButton:hover:enabled,
-QToolButton#pipelineRedoButton:hover:enabled {{
-    background-color: {BG_ELEVATED};
-    border-color: {ACCENT_BLUE};
-}}
-
-QToolButton#pipelineUndoButton:pressed:enabled,
-QToolButton#pipelineRedoButton:pressed:enabled {{
-    background-color: {BG_INPUT};
-}}
-
-QToolButton#pipelineUndoButton:disabled,
-QToolButton#pipelineRedoButton:disabled {{
-    background-color: transparent;
-    border-color: transparent;
-    opacity: 0.4;
-}}
-
 QToolButton#pipelineRunButton,
 QToolButton#pipelineAutoRunButton {{
     border-radius: 6px;
@@ -913,18 +853,37 @@ QToolButton#pipelineAutoRunButton[stopMode="true"]:hover:enabled {{
     background-color: rgba(240, 90, 79, 0.24);
 }}
 
+QWidget#pipelinesPanel {{
+    background-color: {BG_DARK};
+    border-right: 1px solid {BORDER};
+    border-top: 1px solid {BORDER};
+}}
+
 QWidget#palettePanel {{
     background-color: {BG_DARK};
     border-right: 1px solid {BORDER};
     border-top: 1px solid {BORDER};
-    min-width: 200px;
 }}
 
 QWidget#resultPanel {{
     background-color: {BG_DARK};
     border-left: 1px solid {BORDER};
     border-top: 1px solid {BORDER};
-    min-width: 220px;
+}}
+
+QWidget#assistantPanelWrap {{
+    background-color: {BG_DARK};
+    border-left: 1px solid {BORDER};
+    border-top: 1px solid {BORDER};
+}}
+
+QToolButton#panelFoldButton {{
+    border: none;
+    background: transparent;
+    border-radius: 4px;
+}}
+QToolButton#panelFoldButton:hover {{
+    background-color: {BG_INPUT};
 }}
 
 QWidget#canvasColumn {{
@@ -942,22 +901,6 @@ QSplitter::handle:vertical {{
     background: {BORDER};
     height: 1px;
     margin: 0;
-}}
-
-QProgressBar#pipelineProgress {{
-    background: {BG_INPUT};
-    border: 1px solid {BORDER};
-    border-radius: 4px;
-    text-align: center;
-    color: {TEXT_PRIMARY};
-    max-height: 8px;
-    min-height: 8px;
-}}
-
-QProgressBar#pipelineProgress::chunk {{
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-        stop:0 {ACCENT}, stop:1 {ACCENT_HOVER});
-    border-radius: 3px;
 }}
 """
 
@@ -1018,5 +961,13 @@ def _ensure_ui_icons() -> None:
 
 def apply_theme(app: QApplication) -> None:
     app.setStyle("Fusion")
+    # Fusion's default palette is light; its Light/Midlight roles draw the bevel
+    # highlight that QSS borders don't cover — e.g. the white base line along the
+    # top of the output-panel tab bar's empty area. Darken those roles so no
+    # stray white frame lines leak through the dark stylesheet.
+    palette = app.palette()
+    for role in (QPalette.ColorRole.Light, QPalette.ColorRole.Midlight):
+        palette.setColor(role, QColor(BG_DARK))
+    app.setPalette(palette)
     _ensure_ui_icons()
     app.setStyleSheet(_stylesheet())

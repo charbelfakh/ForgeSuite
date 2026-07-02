@@ -1,15 +1,25 @@
-"""Read/write helpers for ForgeVision thresholds.json (Qt-free)."""
+"""Read ForgeVision threshold files produced during training (Qt-free).
+
+Anomaly training writes a calibrated cutoff to a per-model ``thresholds.json``
+(next to the weights, or under an ``eval/`` sibling). These helpers parse that
+value so it can be lifted onto the trained ``ModelRecord``. The record — stored
+in ``models/manifest.json`` — is the runtime source of truth for a model's
+threshold; there is no global runtime thresholds file.
+"""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 
 def parse_threshold(data: dict, category: str, method_name: str) -> float | None:
     """Parse threshold from ForgeVision thresholds.json schema."""
-    from core.models.modules import forgevision_method, normalize_method_id, normalize_module_id
+    from core.models.modules import (
+        forgevision_method,
+        normalize_method_id,
+        normalize_module_id,
+    )
 
     module_id = normalize_module_id(category)
     method_id = normalize_method_id(module_id, method_name)
@@ -60,47 +70,3 @@ def load_threshold_from_files(
         except (OSError, json.JSONDecodeError, ValueError, KeyError):
             continue
     return None
-
-
-def load_thresholds(path: Path) -> dict[str, Any]:
-    """Load thresholds.json; missing or empty file returns an empty dict."""
-    if not path.exists():
-        return {}
-    text = path.read_text(encoding="utf-8").strip()
-    if not text:
-        return {}
-    data = json.loads(text)
-    if not isinstance(data, dict):
-        raise ValueError(f"Expected thresholds.json object at {path!r}")
-    return data
-
-
-def save_thresholds(path: Path, data: dict[str, Any]) -> None:
-    """Write thresholds.json, creating parent directories as needed."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2)
-        handle.write("\n")
-
-
-def set_threshold_value(
-    data: dict[str, Any],
-    category: str,
-    method: str,
-    threshold: float,
-) -> dict[str, Any]:
-    """Return a copy of *data* with the canonical category::method threshold set."""
-    updated = dict(data)
-    updated[f"{category}::{method}"] = {"threshold": float(threshold)}
-    return updated
-
-
-def write_active_threshold(
-    path: Path,
-    category: str,
-    method: str,
-    threshold: float,
-) -> None:
-    """Load thresholds.json, set the active threshold for *category::method*, and save."""
-    data = load_thresholds(path)
-    save_thresholds(path, set_threshold_value(data, category, method, threshold))

@@ -8,7 +8,6 @@ from pathlib import Path
 
 from core.models.modules import is_trainable, normalize_record_fields
 from core.models.records import ModelRecord
-from core.thresholds import load_thresholds, write_active_threshold
 
 
 class ModelStoreError(Exception):
@@ -85,19 +84,14 @@ class ModelStore:
 
     MANIFEST_VERSION = 1
 
-    def __init__(self, manifest_path: Path, thresholds_path: Path):
+    def __init__(self, manifest_path: Path):
         self._manifest_path = Path(manifest_path)
-        self._thresholds_path = Path(thresholds_path)
         self._records: dict[str, ModelRecord] = {}
         self.reload()
 
     @property
     def manifest_path(self) -> Path:
         return self._manifest_path
-
-    @property
-    def thresholds_path(self) -> Path:
-        return self._thresholds_path
 
     def reload(self) -> None:
         """Load records from disk; missing or empty manifest yields an empty store."""
@@ -219,18 +213,4 @@ class ModelStore:
 
         record.is_active = True
         self.save()
-        write_active_threshold(
-            self._thresholds_path,
-            record.category,
-            record.method,
-            record.threshold,
-        )
         return record
-
-    def active_threshold(self, category: str, method: str) -> float | None:
-        """Return the threshold for *category::method* from thresholds.json."""
-        from core.thresholds import parse_threshold
-
-        data = load_thresholds(self._thresholds_path)
-        value = parse_threshold(data, category, method)
-        return float(value) if value is not None else None

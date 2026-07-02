@@ -14,8 +14,9 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture(scope="module")
 def qapp():
-    from PySide6.QtWidgets import QApplication
     import sys
+
+    from PySide6.QtWidgets import QApplication
 
     app = QApplication.instance()
     if app is None:
@@ -46,6 +47,52 @@ def test_registry_changed_invalidates_pipeline_forgevision_cache(qapp, tmp_path)
 
     assert ad_key not in vm.pipeline._tool_cache
     assert len(invalidated.calls) == 1
+
+
+def test_registry_changed_clears_global_model_caches(qapp, tmp_path):
+    import core.tools.forgevision_tool as fvt
+    import core.tools.object_detection_tool as odt
+    from ui.viewmodels.main_window_vm import MainWindowViewModel
+
+    vm = MainWindowViewModel(models_root_path=tmp_path)
+    odt._predictor_cache[("x", 1, 2)] = (odt._YoloPredictor(_model=object()), [])
+    fvt._model_cache[("y", 3, 4)] = object()
+
+    vm.models.registryChanged.emit()
+
+    assert odt._predictor_cache == {}
+    assert fvt._model_cache == {}
+
+
+def test_all_model_warm_pairs_maps_modules_to_tools(qapp, monkeypatch):
+    from core.models import presets
+    from core.tools.registry import ANOMALY_DETECTION_TOOL, OBJECT_DETECTION_TOOL
+    from ui.viewmodels.main_window_vm import MainWindowViewModel
+
+    def _fake_list(module_id, **_kwargs):
+        return {
+            presets.ANOMALY_DETECTION_MODULE: ["anom|1"],
+            presets.OBJECT_DETECTION_MODULE: ["det|2", "det|3"],
+        }.get(module_id, [])
+
+    monkeypatch.setattr(presets, "list_presets_for_module", _fake_list)
+
+    pairs = MainWindowViewModel._all_model_warm_pairs()
+    assert pairs == [
+        (ANOMALY_DETECTION_TOOL, "anom|1"),
+        (OBJECT_DETECTION_TOOL, "det|2"),
+        (OBJECT_DETECTION_TOOL, "det|3"),
+    ]
+
+
+def test_begin_model_warmup_skipped_in_dummy_build(qapp, tmp_path, monkeypatch):
+    import core
+    from ui.viewmodels.main_window_vm import MainWindowViewModel
+
+    monkeypatch.setattr(core, "USE_DUMMY", True)
+    vm = MainWindowViewModel(models_root_path=tmp_path)
+    vm._begin_model_warmup()
+    assert vm._model_warmup is None
 
 
 def test_initial_status_message(qapp):
@@ -120,7 +167,11 @@ def test_child_status_messages_surface_on_shell(qapp, tmp_path):
 
 
 def test_set_current_tab_emits_tab_changed(qapp):
-    from ui.viewmodels.main_window_vm import TAB_MODELS, TAB_PIPELINE, MainWindowViewModel
+    from ui.viewmodels.main_window_vm import (
+        TAB_MODELS,
+        TAB_PIPELINE,
+        MainWindowViewModel,
+    )
 
     vm = MainWindowViewModel()
     tab_spy = _SignalSpy()

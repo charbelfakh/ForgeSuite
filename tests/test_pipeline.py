@@ -4,13 +4,17 @@ from __future__ import annotations
 
 import threading
 
-import cv2
 import numpy as np
 import pytest
 
 from core import NormRect, crop_norm, verdict_passed
 from core.pipeline.executor import execute
-from core.pipeline.graph import Edge, PipelineCycleError, PipelineGraph, PipelineGraphError
+from core.pipeline.graph import (
+    Edge,
+    PipelineCycleError,
+    PipelineGraph,
+    PipelineGraphError,
+)
 from core.pipeline.node import (
     CombineNode,
     ConstantThresholdNode,
