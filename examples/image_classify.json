@@ -8,7 +8,7 @@
       "y": 60.0,
       "config": {
         "source_mode": "file",
-        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\classify_shape.png",
+        "image_path": "assets/examples/classify_shape.png",
         "folder": "",
         "index": 0
       }

@@ -8,7 +8,7 @@
       "y": 60.0,
       "config": {
         "source_mode": "file",
-        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\template_scene.png",
+        "image_path": "assets/examples/template_scene.png",
         "folder": "",
         "index": 0
       }
@@ -19,7 +19,7 @@
       "x": 300.0,
       "y": 60.0,
       "config": {
-        "template_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\template_patch.png",
+        "template_path": "assets/examples/template_patch.png",
         "template_image_b64": "",
         "detector": "orb",
         "ratio_threshold": 0.75,

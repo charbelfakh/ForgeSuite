@@ -8,7 +8,7 @@
       "y": 60.0,
       "config": {
         "source_mode": "file",
-        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\data\\screw.v1i.yolov8-obb\\test\\images\\screw_10_jpg.rf.01e2cbe4e950d2690e7c78aab8ab1d2d.jpg",
+        "image_path": "data/screw.v1i.yolov8-obb/test/images/screw_10_jpg.rf.01e2cbe4e950d2690e7c78aab8ab1d2d.jpg",
         "folder": "",
         "index": 0
       }

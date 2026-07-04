@@ -8,7 +8,7 @@
       "y": 60.0,
       "config": {
         "source_mode": "file",
-        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\disc.png",
+        "image_path": "assets/examples/disc.png",
         "folder": "",
         "index": 0
       }

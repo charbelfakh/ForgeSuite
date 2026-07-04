@@ -11,6 +11,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from core.asset_paths import resolve_asset_path
+
 _EXAMPLES_DIR = Path(__file__).resolve().parent.parent / "examples"
 
 
@@ -228,11 +230,11 @@ def example_available(example: ExamplePipeline) -> bool:
         node_type = node.get("type")
         if node_type == "SourceImageNode":
             image_path = str(config.get("image_path", "")).strip()
-            if image_path and not Path(image_path).is_file():
+            if image_path and not Path(resolve_asset_path(image_path)).is_file():
                 return False
         elif node_type == "TemplateMatchNode":
             template_path = str(config.get("template_path", "")).strip()
-            if template_path and not Path(template_path).is_file():
+            if template_path and not Path(resolve_asset_path(template_path)).is_file():
                 return False
         elif node_type in ("ToolInferenceNode", "ObjectDetectNode", "ImageClassifyNode"):
             if not _preset_available(str(config.get("preset", "")).strip()):

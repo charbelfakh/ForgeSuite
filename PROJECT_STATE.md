@@ -71,6 +71,7 @@ core/             → Qt-free logic (testable without PySide6)
 ├── tools/        → ForgeVision, YOLO, blob, caliper, dummy adapters
 ├── caliper.py    → distance / angle / position measurement
 ├── roi.py        → ROI config, mask/crop, combine, overlays (Qt-free)
+├── asset_paths.py → resolve bundled/relative example asset paths (dev + _MEIPASS)
 ├── blob_analysis.py
 ├── preprocess.py   → blur / morphology / threshold / contrast (image conditioning)
 ├── color_tools.py  → HSV color mask + presence fraction

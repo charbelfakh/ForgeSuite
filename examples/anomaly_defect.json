@@ -8,7 +8,7 @@
       "y": 60.0,
       "config": {
         "source_mode": "file",
-        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\data\\mvtec_ad\\bottle\\test\\broken_large\\000.png",
+        "image_path": "data/mvtec_ad/bottle/test/broken_large/000.png",
         "folder": "",
         "index": 0
       }

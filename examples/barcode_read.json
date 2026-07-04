@@ -8,7 +8,7 @@
       "y": 60.0,
       "config": {
         "source_mode": "file",
-        "image_path": "C:\\Users\\charb\\source\\repos\\forgestation\\assets\\examples\\barcode.png",
+        "image_path": "assets/examples/barcode.png",
         "folder": "",
         "index": 0
       }

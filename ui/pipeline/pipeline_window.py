@@ -1133,6 +1133,13 @@ class PipelineWindow(QWidget):
         return shifted
 
     def _scroll_view_top_left(self) -> None:
+        # Deferred via QTimer.singleShot(0, ...); the window can be torn down before
+        # it fires (e.g. during test teardown), leaving a stale C++ view. Guard so
+        # the callback no-ops instead of raising "C++ object already deleted".
+        from shiboken6 import isValid
+
+        if not isValid(self.view):
+            return
         self.view.horizontalScrollBar().setValue(self.view.horizontalScrollBar().minimum())
         self.view.verticalScrollBar().setValue(self.view.verticalScrollBar().minimum())
 

@@ -11,6 +11,8 @@ from typing import TYPE_CHECKING
 import cv2
 import numpy as np
 
+from core.asset_paths import resolve_asset_path
+
 if TYPE_CHECKING:
     from core import NormRect
 
@@ -148,7 +150,7 @@ def resolve_template_bgr(config: dict) -> np.ndarray:
     embedded = str(config.get("template_image_b64", "")).strip()
     if embedded:
         return decode_image_b64(embedded)
-    path = str(config.get("template_path", "")).strip()
+    path = resolve_asset_path(str(config.get("template_path", "")).strip())
     if path:
         if not os.path.isfile(path):
             raise ValueError(f"Template file not found: {path!r}")
@@ -321,7 +323,7 @@ def normalize_template_match_config(config: dict) -> None:
     """In-place: embed template bytes when only a local file path is set."""
     if str(config.get("template_image_b64", "")).strip():
         return
-    path = str(config.get("template_path", "")).strip()
+    path = resolve_asset_path(str(config.get("template_path", "")).strip())
     if not path or not os.path.isfile(path):
         return
     image = cv2.imread(path, cv2.IMREAD_COLOR)

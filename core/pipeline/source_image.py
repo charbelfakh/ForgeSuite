@@ -8,6 +8,8 @@ import os
 import cv2
 import numpy as np
 
+from core.asset_paths import resolve_asset_path
+
 SOURCE_MODES = ("file", "folder")
 
 
@@ -71,7 +73,9 @@ def load_source_from_config(config: dict) -> np.ndarray:
     mode = resolve_source_mode(config)
 
     if mode == "file":
-        path = config.get("image_path", "")
+        # Bundled example pipelines store repo-relative paths; anchor them to the
+        # repo/bundle root. A user's absolute paths pass through unchanged.
+        path = resolve_asset_path(config.get("image_path", ""))
         if not path or not os.path.isfile(path):
             raise ValueError(f"Image file not found: {path!r}")
         bgr = read_image_bgr(path)
