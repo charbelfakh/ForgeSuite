@@ -8,9 +8,9 @@ Desktop app for building and running **2D industrial visual-inspection pipelines
 
 ## Demo
 
-<video src="https://github.com/charbelfakh/ForgeStation/raw/main/forgestation_demo.mp4" controls muted width="100%"></video>
+https://github.com/user-attachments/assets/6fa8c9a8-a62f-4b79-9d71-c08bae35c4c5
 
-> If the video does not play inline, [download or view `forgestation_demo.mp4`](forgestation_demo.mp4).
+> Not viewing on GitHub? [Download `forgestation_demo.mp4`](forgestation_demo.mp4).
 
 ## What you get
 
