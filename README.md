@@ -6,17 +6,11 @@ Desktop app for building and running **2D industrial visual-inspection pipelines
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
-## Screenshots
+## Demo
 
-![Object detection (YOLO-OBB) with directional pose](docs/object_detection.png)
+<video src="https://github.com/charbelfakh/ForgeStation/raw/main/forgestation_demo.mp4" controls muted width="100%"></video>
 
-![Caliper edge measurement overlay](docs/caliper.png)
-
-![Anomaly detection heatmap + score](docs/anomaly_detection.png)
-
-![Pipeline editor — source image (screw)](docs/screw_source.png)
-
-![Anomaly detection pipeline — bottle top defect](docs/bottle_anomaly_source.png)
+> If the video does not play inline, [download or view `forgestation_demo.mp4`](forgestation_demo.mp4).
 
 ## What you get
 
